@@ -1,1 +1,572 @@
-<!-- Conteudo removido do historico em 16/12/2026: painel estatico antigo. -->
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Finanças JR">
+<title>Finanças JR · Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+:root {
+  --bg:#0d0f14; --surface:#13161e; --surface2:#1a1e29; --border:#252a38;
+  --text:#e8eaf0; --muted:#6b7280; --accent:#4f8ef7; --accent2:#7c6af7;
+  --green:#34d399; --red:#f87171; --yellow:#fbbf24; --orange:#fb923c;
+  --st:env(safe-area-inset-top,0px); --sb:env(safe-area-inset-bottom,0px);
+}
+html { height: 100%; }
+body { background:var(--bg); color:var(--text); font-family:'DM Sans',sans-serif; font-size:14px; min-height:100%; }
+
+/* LOGIN */
+#loginOverlay { position:fixed; top:0; left:0; width:100vw; height:100vh; background:var(--bg); z-index:99999; display:none; flex-direction:column; align-items:center; justify-content:center; padding:24px; padding-top:calc(60px + var(--st)); }
+.ll { font-family:'DM Serif Display',serif; font-size:36px; letter-spacing:-1px; margin-bottom:6px; }
+.ll span { color:var(--accent); }
+.ls { font-size:13px; color:var(--muted); margin-bottom:44px; }
+.lb { width:100%; max-width:320px; }
+.ll2 { font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.8px; color:var(--muted); margin-bottom:8px; display:block; }
+.li { width:100%; background:var(--surface); border:1.5px solid var(--border); border-radius:14px; padding:14px; color:var(--text); font-family:'DM Sans',sans-serif; font-size:22px; outline:none; text-align:center; letter-spacing:6px; margin-bottom:10px; -webkit-appearance:none; transition:border-color .2s; }
+.li:focus { border-color:var(--accent); }
+.li.err { border-color:var(--red); animation:shake .3s; }
+@keyframes shake { 0%,100%{transform:translateX(0)} 25%{transform:translateX(-8px)} 75%{transform:translateX(8px)} }
+.lbtn { width:100%; padding:14px; background:var(--accent); color:#fff; border:none; border-radius:12px; font-family:'DM Sans',sans-serif; font-size:15px; font-weight:700; cursor:pointer; margin-bottom:10px; }
+.lerr { color:var(--red); font-size:12px; text-align:center; min-height:18px; margin-bottom:8px; }
+.lreset { width:100%; padding:10px; background:none; border:1px solid var(--border); border-radius:10px; color:var(--muted); font-family:'DM Sans',sans-serif; font-size:12px; cursor:pointer; }
+.rpanel { display:none; margin-top:12px; background:var(--surface); border:1px solid var(--border); border-radius:12px; padding:14px; }
+.rpanel.open { display:block; }
+.rpanel p { font-size:12px; color:var(--muted); margin-bottom:10px; line-height:1.5; }
+.remail { width:100%; background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:10px 12px; color:var(--text); font-family:'DM Sans',sans-serif; font-size:14px; outline:none; margin-bottom:8px; }
+.rsendbtn { width:100%; padding:10px; background:var(--accent); color:#fff; border:none; border-radius:8px; font-family:'DM Sans',sans-serif; font-size:13px; font-weight:600; cursor:pointer; }
+.rmsg { font-size:12px; text-align:center; margin-top:8px; min-height:16px; }
+.lhint { color:#374151; font-size:11px; text-align:center; margin-top:14px; }
+
+/* HEADER */
+header { display:flex; align-items:center; justify-content:space-between; padding:14px 20px; padding-top:calc(14px + var(--st)); border-bottom:1px solid var(--border); position:sticky; top:0; z-index:100; background:rgba(13,15,20,.97); backdrop-filter:blur(16px); -webkit-backdrop-filter:blur(16px); }
+.logo { font-family:'DM Serif Display',serif; font-size:20px; letter-spacing:-.5px; }
+.logo span { color:var(--accent); }
+nav { display:flex; gap:4px; }
+nav a { text-decoration:none; color:var(--muted); padding:6px 10px; border-radius:8px; font-size:12px; font-weight:500; transition:all .2s; }
+nav a.active, nav a:hover { background:var(--surface2); color:var(--accent); }
+
+/* MAIN */
+.main { max-width:1100px; margin:0 auto; padding:20px 16px calc(20px + var(--sb)); }
+
+/* TABS */
+.tabs { display:flex; gap:4px; margin-bottom:20px; border-bottom:1px solid var(--border); padding-bottom:0; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+.tabs::-webkit-scrollbar { display:none; }
+.tab { padding:8px 16px; border:none; background:none; color:var(--muted); cursor:pointer; font-family:'DM Sans',sans-serif; font-size:13px; font-weight:500; border-bottom:2px solid transparent; margin-bottom:-1px; white-space:nowrap; }
+.tab.on { color:var(--accent); border-bottom-color:var(--accent); }
+
+/* PERIOD FILTER */
+.period-bar { display:flex; gap:6px; align-items:center; margin-bottom:20px; flex-wrap:wrap; }
+.pbt { padding:6px 14px; border-radius:20px; border:1px solid var(--border); background:var(--surface2); color:var(--muted); cursor:pointer; font-family:'DM Sans',sans-serif; font-size:12px; font-weight:500; transition:all .2s; white-space:nowrap; }
+.pbt.on { background:rgba(79,142,247,.15); border-color:var(--accent); color:var(--accent); }
+.custom-dates { display:none; gap:8px; align-items:center; }
+.custom-dates.show { display:flex; }
+.custom-dates input { background:var(--surface2); border:1px solid var(--border); border-radius:8px; padding:6px 10px; color:var(--text); font-family:'DM Sans',sans-serif; font-size:12px; outline:none; }
+.custom-dates button { padding:6px 12px; background:var(--accent); color:#fff; border:none; border-radius:8px; cursor:pointer; font-family:'DM Sans',sans-serif; font-size:12px; font-weight:600; }
+.period-label { font-size:11px; color:var(--muted); margin-left:4px; }
+
+/* KPI GRID */
+.kpi-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:12px; margin-bottom:20px; }
+@media(min-width:600px) { .kpi-grid { grid-template-columns:repeat(4,1fr); } }
+.kpi { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:16px; }
+.kpi-label { font-size:10px; font-weight:600; text-transform:uppercase; letter-spacing:.8px; color:var(--muted); margin-bottom:8px; }
+.kpi-val { font-family:'DM Serif Display',serif; font-size:22px; line-height:1.1; }
+.kpi-sub { font-size:11px; color:var(--muted); margin-top:4px; }
+.kpi-trend { font-size:11px; margin-top:4px; font-weight:500; }
+.up { color:var(--green); } .down { color:var(--red); }
+
+/* CHARTS */
+.chart-grid { display:grid; grid-template-columns:1fr; gap:16px; margin-bottom:20px; }
+@media(min-width:700px) { .chart-grid { grid-template-columns:1fr 1fr; } }
+.chart-card { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:18px; }
+.chart-title { font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.8px; color:var(--muted); margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; }
+.chart-wrap { position:relative; height:220px; }
+
+/* TABLE */
+.table-card { background:var(--surface); border:1px solid var(--border); border-radius:14px; padding:18px; margin-bottom:16px; }
+.table-title { font-size:12px; font-weight:600; text-transform:uppercase; letter-spacing:.8px; color:var(--muted); margin-bottom:14px; }
+.table-row { display:flex; justify-content:space-between; align-items:center; padding:9px 0; border-bottom:1px solid rgba(255,255,255,.04); font-size:13px; }
+.table-row:last-child { border-bottom:none; }
+.table-bar-wrap { flex:1; margin:0 12px; height:5px; background:var(--surface2); border-radius:3px; overflow:hidden; }
+.table-bar { height:100%; border-radius:3px; transition:width .5s ease; }
+.loading-state { text-align:center; padding:40px; color:var(--muted); font-size:13px; }
+.empty-state { text-align:center; padding:40px; color:var(--muted); }
+.empty-state .big { font-size:30px; margin-bottom:8px; }
+
+/* TOAST */
+#toast { position:fixed; bottom:calc(20px + var(--sb)); left:50%; transform:translateX(-50%) translateY(70px); background:var(--green); color:#0d0f14; padding:11px 18px; border-radius:12px; font-weight:600; font-size:13px; opacity:0; transition:all .3s; z-index:10000; white-space:nowrap; }
+#toast.show { transform:translateX(-50%) translateY(0); opacity:1; }
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="loginOverlay">
+  <div class="ll">Finanças <span>JR</span></div>
+  <div class="ls">Gestão Financeira Pessoal</div>
+  <div class="lb">
+    <label class="ll2">PIN de acesso</label>
+    <input type="password" inputmode="numeric" pattern="[0-9]*" maxlength="8" class="li" id="pinInput" placeholder="••••" onkeydown="if(event.key==='Enter')doLogin()" autocomplete="current-password">
+    <div class="lerr" id="pinErr"></div>
+    <button class="lbtn" onclick="doLogin()">Entrar</button>
+    <button class="lreset" onclick="toggleReset()">🔑 Esqueci meu PIN</button>
+    <div class="rpanel" id="resetPanel">
+      <p>Digite seu email para receber um link de redefinição.</p>
+      <input type="email" class="remail" id="resetEmail" placeholder="seu@email.com">
+      <button class="rsendbtn" id="resetBtn" onclick="sendReset()">Enviar link por email</button>
+      <div class="rmsg" id="resetMsg"></div>
+    </div>
+    <div class="lhint" id="loginHint">Na primeira vez, defina seu PIN digitando-o aqui.</div>
+  </div>
+</div>
+
+<header>
+  <div class="logo">Finanças <span>JR</span></div>
+  <nav>
+    <a href="index.html">← Início</a>
+    <a href="#" class="active">Dashboard</a>
+    <a href="lancamentos.html">Lançamentos</a>
+  </nav>
+</header>
+
+<div class="main">
+
+  <!-- TABS -->
+  <div class="tabs">
+    <button class="tab on" onclick="goTab('overview',this)">Visão Geral</button>
+    <button class="tab" onclick="goTab('expenses',this)">Despesas</button>
+    <button class="tab" onclick="goTab('income',this)">Receitas</button>
+    <button class="tab" onclick="goTab('budget',this)">Budget</button>
+  </div>
+
+  <!-- PERIOD FILTER -->
+  <div class="period-bar">
+    <button class="pbt" onclick="setPeriod('1m',this)">Último mês</button>
+    <button class="pbt" onclick="setPeriod('3m',this)">3 meses</button>
+    <button class="pbt" onclick="setPeriod('6m',this)">6 meses</button>
+    <button class="pbt on" onclick="setPeriod('ytd',this)">Este ano</button>
+    <button class="pbt" onclick="setPeriod('lastyear',this)">Ano passado</button>
+    <button class="pbt" onclick="setPeriod('custom',this)">Personalizado</button>
+    <div class="custom-dates" id="customDates">
+      <input type="date" id="dateFrom">
+      <span style="color:var(--muted)">→</span>
+      <input type="date" id="dateTo">
+      <button onclick="applyCustom()">Aplicar</button>
+    </div>
+    <span class="period-label" id="periodLabel"></span>
+  </div>
+
+  <!-- OVERVIEW TAB -->
+  <div id="tab-overview">
+    <div class="kpi-grid" id="kpis">
+      <div class="loading-state" style="grid-column:1/-1">⟳ Carregando...</div>
+    </div>
+    <div class="chart-grid">
+      <div class="chart-card">
+        <div class="chart-title">Receita vs Despesa <span id="chartMoLabel" style="font-size:11px;text-transform:none;font-weight:400"></span></div>
+        <div class="chart-wrap"><canvas id="chartBar"></canvas></div>
+      </div>
+      <div class="chart-card">
+        <div class="chart-title">Saldo Acumulado</div>
+        <div class="chart-wrap"><canvas id="chartLine"></canvas></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- EXPENSES TAB -->
+  <div id="tab-expenses" style="display:none">
+    <div class="kpi-grid" id="expKpis">
+      <div class="loading-state" style="grid-column:1/-1">⟳ Carregando...</div>
+    </div>
+    <div class="table-card">
+      <div class="table-title">Despesas por Categoria</div>
+      <div id="expByCategory"></div>
+    </div>
+    <div class="chart-card">
+      <div class="chart-title">Evolução Mensal de Despesas</div>
+      <div class="chart-wrap"><canvas id="chartExpLine"></canvas></div>
+    </div>
+  </div>
+
+  <!-- INCOME TAB -->
+  <div id="tab-income" style="display:none">
+    <div class="kpi-grid" id="incKpis">
+      <div class="loading-state" style="grid-column:1/-1">⟳ Carregando...</div>
+    </div>
+    <div class="table-card">
+      <div class="table-title">Receitas por Categoria</div>
+      <div id="incByCategory"></div>
+    </div>
+  </div>
+
+  <!-- BUDGET TAB -->
+  <div id="tab-budget" style="display:none">
+    <div class="table-card">
+      <div class="table-title">Quicken Budget — Dados Estáticos</div>
+      <div id="budgetTable"></div>
+    </div>
+  </div>
+
+</div>
+<div id="toast"></div>
+
+<script>
+'use strict';
+
+// ============================================================
+// CONFIG
+// ============================================================
+const SB  = 'https://tggtktjblunlbsjbhlls.supabase.co';
+const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRnZ3RrdGpibHVubGJzamJobGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyODM0MTksImV4cCI6MjA5MTg1OTQxOX0.POdSpd63K5WfCoLWn0LwqSm5SFRTOSEukLGRExCrP_o';
+const SALT = 'jrfinancas_2026';
+const AUTH = 'jr_auth_v3';
+const SBH  = { 'apikey':KEY, 'Authorization':'Bearer '+KEY, 'Content-Type':'application/json' };
+
+// ============================================================
+// AUTH (same as lancamentos)
+// ============================================================
+async function hashPin(p) {
+  try {
+    const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(p+SALT));
+    return Array.from(new Uint8Array(b)).map(x=>x.toString(16).padStart(2,'0')).join('');
+  } catch(e) { return p+'_'+SALT; }
+}
+function isAuth() {
+  try {
+    const s=JSON.parse(localStorage.getItem(AUTH)||'null');
+    if(!s) return false;
+    if(Date.now()-s.t > 8*3600*1000) { localStorage.removeItem(AUTH); return false; }
+    return true;
+  } catch(e) { return false; }
+}
+async function doLogin() {
+  const inp=document.getElementById('pinInput'), err=document.getElementById('pinErr');
+  const pin=inp.value.trim();
+  if(!pin){err.textContent='Digite o PIN';return;}
+  const hash=await hashPin(pin), stored=localStorage.getItem('jr_pin_hash');
+  if(!stored) {
+    localStorage.setItem('jr_pin_hash',hash);
+    localStorage.setItem(AUTH,JSON.stringify({t:Date.now()}));
+    hideLogin(); startApp();
+  } else if(hash===stored) {
+    localStorage.setItem(AUTH,JSON.stringify({t:Date.now()}));
+    hideLogin(); startApp();
+  } else {
+    inp.classList.add('err'); err.textContent='PIN incorreto.'; inp.value='';
+    setTimeout(()=>inp.classList.remove('err'),400);
+  }
+}
+function showLogin() {
+  const o=document.getElementById('loginOverlay');
+  o.style.display='flex'; document.body.style.overflow='hidden';
+  setTimeout(()=>{try{document.getElementById('pinInput').focus();}catch(e){}},100);
+}
+function hideLogin() { document.getElementById('loginOverlay').style.display='none'; document.body.style.overflow=''; }
+function toggleReset() { document.getElementById('resetPanel').classList.toggle('open'); }
+async function sendReset() {
+  const email=document.getElementById('resetEmail').value.trim();
+  const msg=document.getElementById('resetMsg'), btn=document.getElementById('resetBtn');
+  if(!email||!email.includes('@')){msg.style.color='var(--red)';msg.textContent='Email inválido.';return;}
+  btn.disabled=true; btn.textContent='Enviando...';
+  try {
+    await fetch(SB+'/auth/v1/magiclink',{method:'POST',headers:{'Content-Type':'application/json','apikey':KEY},body:JSON.stringify({email,options:{redirectTo:window.location.href+'?rpin=1'}})});
+    msg.style.color='var(--green)'; msg.textContent='✓ Link enviado!';
+  } catch(e) { msg.style.color='var(--red)'; msg.textContent='✕ Erro.'; }
+  btn.disabled=false; btn.textContent='Enviar link por email';
+}
+function checkReset() {
+  const p=new URLSearchParams(location.search);
+  if(p.get('rpin')==='1'||location.hash.includes('access_token')) {
+    localStorage.removeItem('jr_pin_hash'); localStorage.removeItem(AUTH);
+    document.getElementById('loginHint').textContent='Email confirmado! Digite um novo PIN.';
+    window.history.replaceState({},'',location.pathname); return true;
+  }
+  return false;
+}
+function checkAuth() {
+  if(checkReset()){showLogin();return;}
+  if(!isAuth()) showLogin(); else { hideLogin(); startApp(); }
+}
+
+// ============================================================
+// PERIOD
+// ============================================================
+let curPeriod='ytd', dateFrom='', dateTo='';
+const charts = {};
+
+function setPeriod(p, btn) {
+  curPeriod=p;
+  document.querySelectorAll('.pbt').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on');
+  const cd=document.getElementById('customDates');
+  cd.classList.toggle('show', p==='custom');
+  if(p!=='custom') { computeDates(); loadDashboard(); }
+}
+
+function computeDates() {
+  const now=new Date(); const y=now.getFullYear(); const m=now.getMonth();
+  if(curPeriod==='1m') {
+    const d=new Date(y,m-1,1); dateFrom=d.toISOString().slice(0,10);
+    dateTo=new Date(y,m,0).toISOString().slice(0,10);
+  } else if(curPeriod==='3m') {
+    dateFrom=new Date(y,m-3,1).toISOString().slice(0,10);
+    dateTo=now.toISOString().slice(0,10);
+  } else if(curPeriod==='6m') {
+    dateFrom=new Date(y,m-6,1).toISOString().slice(0,10);
+    dateTo=now.toISOString().slice(0,10);
+  } else if(curPeriod==='ytd') {
+    dateFrom=`${y}-01-01`; dateTo=now.toISOString().slice(0,10);
+  } else if(curPeriod==='lastyear') {
+    dateFrom=`${y-1}-01-01`; dateTo=`${y-1}-12-31`;
+  }
+  const labels={'1m':'Último mês','3m':'Últimos 3 meses','6m':'Últimos 6 meses','ytd':`Jan–${now.toLocaleDateString('pt-BR',{month:'short'})} ${y}`,'lastyear':`${y-1} completo`,'custom':'Personalizado'};
+  document.getElementById('periodLabel').textContent=labels[curPeriod]||'';
+}
+
+function applyCustom() {
+  dateFrom=document.getElementById('dateFrom').value;
+  dateTo=document.getElementById('dateTo').value;
+  if(!dateFrom||!dateTo){toast('⚠ Selecione as duas datas','#fbbf24','#0d0f14');return;}
+  loadDashboard();
+}
+
+// ============================================================
+// SUPABASE
+// ============================================================
+async function sbGet(t,q='') {
+  const r=await fetch(`${SB}/rest/v1/${t}?${q}`,{headers:SBH});
+  if(!r.ok) throw new Error(await r.text());
+  return r.json();
+}
+
+async function getTxs() {
+  const q=`date=gte.${dateFrom}&date=lte.${dateTo}&order=date.asc`;
+  return sbGet('transactions',q);
+}
+
+// ============================================================
+// TABS
+// ============================================================
+function goTab(t,btn) {
+  ['overview','expenses','income','budget'].forEach(x=>{
+    document.getElementById('tab-'+x).style.display=x===t?'block':'none';
+  });
+  document.querySelectorAll('.tab').forEach(b=>b.classList.remove('on'));
+  btn.classList.add('on');
+  loadTabContent(t);
+}
+
+// ============================================================
+// CONSTANTS
+// ============================================================
+const CLABEL={aluguel:'Aluguel',animais:'Animais',arranjos:'Arranjos Dom.',automovel:'Automóvel',contas:'Contas',saude:'Saúde',viagens:'Viagens',impostos:'Impostos',hobbies:'Hobbies',vestuario:'Vestuário',seguros:'Seguros',educacao:'Educação',salario:'Salário',bonus:'Bônus',dividendos:'Dividendos','outras-despesas':'Outras Desp.','outras-entradas':'Outras Entr.',utilitarios:'Utilitários',juros:'Juros','despesas-trabalho':'Trab.','taxas-bancarias':'Taxas',doacoes:'Doações'};
+const COLORS=['#4f8ef7','#34d399','#fbbf24','#f87171','#7c6af7','#fb923c','#06b6d4','#ec4899','#84cc16','#f59e0b','#8b5cf6','#14b8a6'];
+
+// ============================================================
+// DASHBOARD LOADING
+// ============================================================
+async function loadDashboard() {
+  const tab=document.querySelector('.tab.on')?.textContent?.trim();
+  if(tab==='Visão Geral') loadOverview();
+  else if(tab==='Despesas') loadExpenses();
+  else if(tab==='Receitas') loadIncome();
+  else if(tab==='Budget') loadBudget();
+}
+
+function loadTabContent(t) {
+  if(t==='overview') loadOverview();
+  else if(t==='expenses') loadExpenses();
+  else if(t==='income') loadIncome();
+  else if(t==='budget') loadBudget();
+}
+
+// ============================================================
+// OVERVIEW
+// ============================================================
+async function loadOverview() {
+  document.getElementById('kpis').innerHTML='<div class="loading-state" style="grid-column:1/-1">⟳ Carregando...</div>';
+  try {
+    const txs=await getTxs();
+    const inc=txs.filter(t=>t.type==='income').reduce((s,t)=>s+parseFloat(t.amount),0);
+    const exp=txs.filter(t=>t.type==='expense').reduce((s,t)=>s+parseFloat(t.amount),0);
+    const bal=inc-exp;
+    const txCount=txs.length;
+
+    // KPIs (static patrimony + dynamic period)
+    document.getElementById('kpis').innerHTML=`
+      <div class="kpi"><div class="kpi-label">Patrimônio Líquido</div><div class="kpi-val">—</div><div class="kpi-sub">Ativos — · Passivos —</div></div>
+      <div class="kpi"><div class="kpi-label">Resultado do Período</div><div class="kpi-val ${bal>=0?'up':'down'}">${bal>=0?'+':''}R$ ${fmt(bal)}</div><div class="kpi-sub">${txCount} lançamentos</div></div>
+      <div class="kpi"><div class="kpi-label">Receitas no Período</div><div class="kpi-val up">+R$ ${fmt(inc)}</div><div class="kpi-sub">${txs.filter(t=>t.type==='income').length} lançamentos</div></div>
+      <div class="kpi"><div class="kpi-label">Despesas no Período</div><div class="kpi-val down">-R$ ${fmt(exp)}</div><div class="kpi-sub">${txs.filter(t=>t.type==='expense').length} lançamentos</div></div>`;
+
+    // Group by month
+    const byMonth={};
+    txs.forEach(t=>{
+      const mo=t.date.slice(0,7);
+      if(!byMonth[mo]) byMonth[mo]={inc:0,exp:0};
+      if(t.type==='income') byMonth[mo].inc+=parseFloat(t.amount);
+      else byMonth[mo].exp+=parseFloat(t.amount);
+    });
+    const months=Object.keys(byMonth).sort();
+    const labels=months.map(m=>{ const[y,mo]=m.split('-'); return ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'][parseInt(mo)-1]+'/'+y.slice(2); });
+
+    document.getElementById('chartMoLabel').textContent=`(${months.length} mês${months.length!==1?'es':''})`;
+
+    // Bar chart
+    if(charts.bar) charts.bar.destroy();
+    const bCtx=document.getElementById('chartBar').getContext('2d');
+    charts.bar=new Chart(bCtx,{type:'bar',data:{labels,datasets:[
+      {label:'Receita',data:months.map(m=>byMonth[m].inc),backgroundColor:'rgba(52,211,153,.7)',borderRadius:4},
+      {label:'Despesa',data:months.map(m=>byMonth[m].exp),backgroundColor:'rgba(248,113,113,.7)',borderRadius:4}
+    ]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#6b7280',font:{size:11}}}},scales:{x:{ticks:{color:'#6b7280',font:{size:10}},grid:{color:'rgba(255,255,255,.04)'}},y:{ticks:{color:'#6b7280',font:{size:10},callback:v=>v>=1000?'R$'+(v/1000).toFixed(0)+'k':'R$'+v},grid:{color:'rgba(255,255,255,.06)'}}}}});
+
+    // Line chart (cumulative balance)
+    let cum=0; const cumData=months.map(m=>{cum+=byMonth[m].inc-byMonth[m].exp;return cum;});
+    if(charts.line) charts.line.destroy();
+    const lCtx=document.getElementById('chartLine').getContext('2d');
+    charts.line=new Chart(lCtx,{type:'line',data:{labels,datasets:[{label:'Saldo Acumulado',data:cumData,borderColor:'#4f8ef7',backgroundColor:'rgba(79,142,247,.1)',fill:true,tension:.3,pointRadius:3,pointBackgroundColor:'#4f8ef7'}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#6b7280',font:{size:11}}}},scales:{x:{ticks:{color:'#6b7280',font:{size:10}},grid:{color:'rgba(255,255,255,.04)'}},y:{ticks:{color:'#6b7280',font:{size:10},callback:v=>v>=1000?'R$'+(v/1000).toFixed(0)+'k':'R$'+v},grid:{color:'rgba(255,255,255,.06)'}}}}});
+  } catch(e) {
+    document.getElementById('kpis').innerHTML=`<div class="loading-state" style="grid-column:1/-1;color:var(--red)">Erro: ${e.message}</div>`;
+  }
+}
+
+// ============================================================
+// EXPENSES
+// ============================================================
+async function loadExpenses() {
+  document.getElementById('expKpis').innerHTML='<div class="loading-state" style="grid-column:1/-1">⟳ Carregando...</div>';
+  document.getElementById('expByCategory').innerHTML='';
+  try {
+    const txs=await getTxs();
+    const exps=txs.filter(t=>t.type==='expense');
+    const total=exps.reduce((s,t)=>s+parseFloat(t.amount),0);
+    const avg=total/Math.max(1, monthsInRange());
+    const maxMonth=Object.entries(groupByMonth(exps)).sort((a,b)=>b[1]-a[1])[0];
+
+    document.getElementById('expKpis').innerHTML=`
+      <div class="kpi"><div class="kpi-label">Total Despesas</div><div class="kpi-val down">-R$ ${fmt(total)}</div><div class="kpi-sub">${exps.length} lançamentos</div></div>
+      <div class="kpi"><div class="kpi-label">Média Mensal</div><div class="kpi-val">R$ ${fmt(avg)}</div><div class="kpi-sub">por mês</div></div>
+      <div class="kpi"><div class="kpi-label">Maior Mês</div><div class="kpi-val down">${maxMonth?'R$ '+fmt(maxMonth[1]):'-'}</div><div class="kpi-sub">${maxMonth?fmtMo(maxMonth[0]):''}</div></div>
+      <div class="kpi"><div class="kpi-label">Categorias</div><div class="kpi-val">${new Set(exps.map(t=>t.category)).size}</div><div class="kpi-sub">utilizadas</div></div>`;
+
+    // By category
+    const byCat={};
+    exps.forEach(t=>{if(!byCat[t.category])byCat[t.category]=0;byCat[t.category]+=parseFloat(t.amount);});
+    const sorted=Object.entries(byCat).sort((a,b)=>b[1]-a[1]);
+    const max=sorted[0]?.[1]||1;
+    document.getElementById('expByCategory').innerHTML=sorted.map(([c,a],i)=>`
+      <div class="table-row">
+        <span style="color:var(--text);min-width:130px">${CLABEL[c]||c}</span>
+        <div class="table-bar-wrap"><div class="table-bar" style="width:${(a/max*100).toFixed(0)}%;background:${COLORS[i%COLORS.length]}"></div></div>
+        <span style="color:var(--red);font-weight:500;min-width:90px;text-align:right">-R$ ${fmt(a)}</span>
+        <span style="color:var(--muted);min-width:50px;text-align:right;font-size:11px">${(a/total*100).toFixed(0)}%</span>
+      </div>`).join('')||'<div class="empty-state"><div class="big">📊</div><div>Sem dados no período</div></div>';
+
+    // Monthly line
+    const byMo=groupByMonth(exps);
+    const months=Object.keys(byMo).sort();
+    const labels=months.map(fmtMo);
+    if(charts.expLine) charts.expLine.destroy();
+    const ctx=document.getElementById('chartExpLine').getContext('2d');
+    charts.expLine=new Chart(ctx,{type:'line',data:{labels,datasets:[{label:'Despesas',data:months.map(m=>byMo[m]),borderColor:'#f87171',backgroundColor:'rgba(248,113,113,.1)',fill:true,tension:.3,pointRadius:3}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{labels:{color:'#6b7280',font:{size:11}}}},scales:{x:{ticks:{color:'#6b7280',font:{size:10}},grid:{color:'rgba(255,255,255,.04)'}},y:{ticks:{color:'#6b7280',font:{size:10},callback:v=>'R$'+(v>=1000?(v/1000).toFixed(0)+'k':v)},grid:{color:'rgba(255,255,255,.06)'}}}}});
+  } catch(e) {
+    document.getElementById('expKpis').innerHTML=`<div class="loading-state" style="grid-column:1/-1;color:var(--red)">Erro: ${e.message}</div>`;
+  }
+}
+
+// ============================================================
+// INCOME
+// ============================================================
+async function loadIncome() {
+  document.getElementById('incKpis').innerHTML='<div class="loading-state" style="grid-column:1/-1">⟳ Carregando...</div>';
+  document.getElementById('incByCategory').innerHTML='';
+  try {
+    const txs=await getTxs();
+    const incs=txs.filter(t=>t.type==='income');
+    const total=incs.reduce((s,t)=>s+parseFloat(t.amount),0);
+    const avg=total/Math.max(1,monthsInRange());
+    document.getElementById('incKpis').innerHTML=`
+      <div class="kpi"><div class="kpi-label">Total Receitas</div><div class="kpi-val up">+R$ ${fmt(total)}</div><div class="kpi-sub">${incs.length} lançamentos</div></div>
+      <div class="kpi"><div class="kpi-label">Média Mensal</div><div class="kpi-val">R$ ${fmt(avg)}</div><div class="kpi-sub">por mês</div></div>
+      <div class="kpi"><div class="kpi-label">Dedutíveis IR</div><div class="kpi-val up">R$ ${fmt(incs.filter(t=>t.is_deductible).reduce((s,t)=>s+parseFloat(t.amount),0))}</div><div class="kpi-sub">tributáveis</div></div>
+      <div class="kpi"><div class="kpi-label">Categorias</div><div class="kpi-val">${new Set(incs.map(t=>t.category)).size}</div><div class="kpi-sub">utilizadas</div></div>`;
+    const byCat={};
+    incs.forEach(t=>{if(!byCat[t.category])byCat[t.category]=0;byCat[t.category]+=parseFloat(t.amount);});
+    const sorted=Object.entries(byCat).sort((a,b)=>b[1]-a[1]);
+    const max=sorted[0]?.[1]||1;
+    document.getElementById('incByCategory').innerHTML=sorted.map(([c,a],i)=>`
+      <div class="table-row">
+        <span style="color:var(--text);min-width:130px">${CLABEL[c]||c}</span>
+        <div class="table-bar-wrap"><div class="table-bar" style="width:${(a/max*100).toFixed(0)}%;background:${COLORS[i%COLORS.length]}"></div></div>
+        <span style="color:var(--green);font-weight:500;min-width:90px;text-align:right">+R$ ${fmt(a)}</span>
+        <span style="color:var(--muted);min-width:50px;text-align:right;font-size:11px">${(a/total*100).toFixed(0)}%</span>
+      </div>`).join('')||'<div class="empty-state"><div class="big">📊</div><div>Sem dados no período</div></div>';
+  } catch(e) {
+    document.getElementById('incKpis').innerHTML=`<div class="loading-state" style="grid-column:1/-1;color:var(--red)">Erro: ${e.message}</div>`;
+  }
+}
+
+// ============================================================
+// BUDGET (static from Quicken)
+// ============================================================
+function loadBudget() {
+  document.getElementById('budgetTable').innerHTML=`
+    <div style="color:var(--muted);font-size:13px;padding:12px 0;line-height:1.8">
+      Os dados de budget do Quicken são exibidos abaixo com os valores históricos.<br>
+      Assim que o histórico for importado, este painel será atualizado automaticamente.
+    </div>
+    <div class="table-row"><span>Receita Total Planejada</span><span style="color:var(--green);font-weight:600">—</span></div>
+    <div class="table-row"><span>Despesas Totais Planejadas</span><span style="color:var(--red);font-weight:600">—</span></div>
+    <div class="table-row"><span>Resultado Planejado</span><span style="color:var(--accent);font-weight:600">—</span></div>
+    <div style="margin-top:16px;padding:12px;background:rgba(79,142,247,.08);border:1px solid rgba(79,142,247,.2);border-radius:10px;font-size:12px;color:var(--accent)">
+      📥 Importe o histórico completo do Quicken para ativar o budget dinâmico com metas por categoria.
+    </div>`;
+}
+
+// ============================================================
+// HELPERS
+// ============================================================
+function groupByMonth(txs) {
+  const r={};
+  txs.forEach(t=>{const m=t.date.slice(0,7);if(!r[m])r[m]=0;r[m]+=parseFloat(t.amount);});
+  return r;
+}
+
+function monthsInRange() {
+  if(!dateFrom||!dateTo) return 1;
+  const a=new Date(dateFrom), b=new Date(dateTo);
+  return Math.max(1,(b.getFullYear()-a.getFullYear())*12+(b.getMonth()-a.getMonth())+1);
+}
+
+function fmt(v) { return parseFloat(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2}); }
+function fmtMo(ym) { const[y,m]=ym.split('-'); return ['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'][parseInt(m)-1]+'/'+y.slice(2); }
+
+function toast(msg,bg,col) {
+  const t=document.getElementById('toast');
+  t.textContent=msg; t.style.background=bg; t.style.color=col;
+  t.classList.add('show'); setTimeout(()=>t.classList.remove('show'),3500);
+}
+
+// ============================================================
+// START
+// ============================================================
+function startApp() {
+  computeDates();
+  loadOverview();
+}
+
+function init() {
+  Chart.defaults.color='#6b7280';
+  Chart.defaults.font.family="'DM Sans', sans-serif";
+  checkAuth();
+}
+
+if(document.readyState==='loading') document.addEventListener('DOMContentLoaded',init);
+else init();
+</script>
+</body>
+</html>
