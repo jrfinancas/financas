@@ -160,7 +160,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.11.22-a';
+const APP_VERSION='v2026.12.06-a';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -458,6 +458,27 @@ async function loadFluxo(){
     // Generate projection events
     const eventos=[];
 
+    for(const r of recs){
+      if(r.end_date && r.end_date<TODAY) continue; // ended
+      let d=r.next_date;
+      while(d<=endDate){
+        if(d>=TODAY){
+          eventos.push({
+            date:d, name:r.name, amount:r.amount,
+            type:r.type, category:r.category, fonte:'recorrente',
+            account:r.account, estimated:r.is_estimated,
+            freq:r.frequency
+          });
+        }
+        // Next occurrence
+        if(r.frequency==='daily') d=addDays(d,1);
+        else if(r.frequency==='weekly') d=addDays(d,7);
+        else if(r.frequency==='monthly') d=addMonths(d,1);
+        else if(r.frequency==='yearly') d=addYears(d,1);
+        else break;
+      }
+    }
+
     // ================= financiamento =================
     // Ate 22/nov/26 esta projecao lia SO 'recorrentes'. A parcela do
     // financiamento — o maior compromisso fixo do mes — nao entrava, e a
@@ -485,6 +506,16 @@ async function loadFluxo(){
     try{
       const cartoes=(window._contas||[]).filter(c=>c.tipo==='cartao'&&c.dia_fechamento&&c.dia_vencimento);
       if(cartoes.length){
+        // Recorrente lancada NO CARTAO nao sai do caixa no dia dela: entra
+        // na fatura e sai no vencimento. Ate 6/dez/26 a projecao de
+        // recorrentes nao olhava a conta, entao a assinatura do cartao
+        // derrubava o saldo semanas antes da hora — e ainda ficava de fora
+        // da fatura, que so soma lancamento ja gravado. O caixa afundava
+        // duas vezes errado: cedo demais e no lugar errado.
+        const idCart=new Set(cartoes.map(c=>c.id));
+        const recCart=eventos.filter(e=>e.fonte==='recorrente'&&idCart.has(e.account));
+        for(let i=eventos.length-1;i>=0;i--)
+          if(eventos[i].fonte==='recorrente'&&idCart.has(eventos[i].account)) eventos.splice(i,1);
         const desde=addDays(TODAY,-75);
         const gastos=await sbGet('transactions',
           `select=account,amount,type,date&date=gte.${desde}&date=lte.${endDate}`
@@ -502,39 +533,25 @@ async function loadFluxo(){
             const cic=cicloFatura(c, ref.getFullYear(), ref.getMonth()+1);
             if(cic.venc<TODAY||cic.venc>endDate) continue;
             if(jaPaga.has(c.id+'|'+cic.ym)) continue;
-            const total=gastos.filter(t=>t.account===c.id&&t.date>=cic.abre&&t.date<=cic.fecha)
+            // o que ja esta gravado no cartao neste ciclo
+            const gasto=gastos.filter(t=>t.account===c.id&&t.date>=cic.abre&&t.date<=cic.fecha)
               .reduce((sum,t)=>sum+(t.type==='income'?-1:1)*(parseFloat(t.amount)||0),0);
+            // mais as recorrentes do cartao previstas para o mesmo ciclo
+            const prev=recCart.filter(e=>e.account===c.id&&e.date>=cic.abre&&e.date<=cic.fecha)
+              .reduce((sum,e)=>sum+(e.type==='income'?-1:1)*(parseFloat(e.amount)||0),0);
+            const total=gasto+prev;
             if(total<=0.004) continue;
             eventos.push({date:cic.venc, fonte:'fatura',
               name:c.nome+' · fatura',
               amount:+total.toFixed(2), type:'expense', category:'contas',
-              account:c.id, estimated:cic.fecha>TODAY,
-              detalhe:'ciclo '+fmtDate(cic.abre).slice(0,5)+'–'+fmtDate(cic.fecha).slice(0,5)});
+              account:c.id, estimated:cic.fecha>TODAY||prev>0.004,
+              detalhe:'ciclo '+fmtDate(cic.abre).slice(0,5)+'–'+fmtDate(cic.fecha).slice(0,5)
+                +(prev>0.004?' · inclui R$ '+fmt(prev)+' de recorrentes':'')});
           }
         }
       }
     }catch(e){ console.error('faturas no fluxo:',e); }
 
-    for(const r of recs){
-      if(r.end_date && r.end_date<TODAY) continue; // ended
-      let d=r.next_date;
-      while(d<=endDate){
-        if(d>=TODAY){
-          eventos.push({
-            date:d, name:r.name, amount:r.amount,
-            type:r.type, category:r.category, fonte:'recorrente',
-            account:r.account, estimated:r.is_estimated,
-            freq:r.frequency
-          });
-        }
-        // Next occurrence
-        if(r.frequency==='daily') d=addDays(d,1);
-        else if(r.frequency==='weekly') d=addDays(d,7);
-        else if(r.frequency==='monthly') d=addMonths(d,1);
-        else if(r.frequency==='yearly') d=addYears(d,1);
-        else break;
-      }
-    }
     // Sort by date
     eventos.sort((a,b)=>a.date.localeCompare(b.date));
     // quantos vieram de cada fonte: sem isso nao da para saber se a
