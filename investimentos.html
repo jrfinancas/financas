@@ -434,7 +434,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.11.20-b';
+const APP_VERSION='v2026.12.06-a';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -812,6 +812,16 @@ async function salvarAplicacao(){
         vencimento:document.getElementById('apVenc').value||null,
         ticker:(document.getElementById('apTicker').value||'').trim().toUpperCase()||null,
         quantidade:qtd, custo_total:valor, valor_atual:valor,
+        // A data da aplicacao e tambem a DATA DE COMPRA. Ate 6/dez/26 so
+        // virava data_preco, e data_compra nascia nula — era preciso abrir
+        // o ✎ e preencher a mao depois de cada aplicacao.
+        //
+        // Nao e campo cosmetico: ganhoDesde() usa data_compra para cortar o
+        // periodo ("comprado depois do corte, mede desde a compra e marca
+        // como parcial"). Sem ela, ativo comprado ha dois meses entra na
+        // coluna de 12 meses como se existisse ha 12 — rentabilidade errada,
+        // nao so um campo em branco.
+        data_compra:data,
         preco_unit:qtd?+(valor/qtd).toFixed(6):null, data_preco:data, ativo:true};
       const r=await fetch(SB+'/rest/v1/ativos',{method:'POST',headers:{...SBH,'Prefer':'return=representation'},body:JSON.stringify(body)});
       const j=await r.json(); ativoId=j[0]?.id;
