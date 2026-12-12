@@ -704,6 +704,7 @@ nav a.active, nav a:hover { background: var(--surface2); color: var(--accent); }
         <div><label class="fl">Data do pagamento</label><input type="date" class="fi" id="pDate"><div id="pDateHint" style="font-size:10px;color:var(--muted);margin-top:2px">último dia útil do mês</div></div>
         <div><label class="fl">Conta</label><select class="fs" id="pAcct"><option value="santander-cc">Santander CC</option><option value="santander-unique-visa">Santander Unique Visa</option><option value="xp">XP</option></select></div>
       </div>
+      <div class="fg"><label class="fl">Empresa</label><input type="text" class="fi" id="pEmp" list="pEmpList" placeholder="Ex: Kaizen Gaming Brasil Ltda." autocomplete="off"><datalist id="pEmpList"></datalist></div>
       <div class="div"></div>
       <div class="pstitle" style="color:var(--green)">↓ Entradas</div>
       <div id="pIncLines"></div>
@@ -929,7 +930,7 @@ document.addEventListener('focusout',function(e){
 // ============================================================
 const SB  = 'https://tggtktjblunlbsjbhlls.supabase.co';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRnZ3RrdGpibHVubGJzamJobGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyODM0MTksImV4cCI6MjA5MTg1OTQxOX0.POdSpd63K5WfCoLWn0LwqSm5SFRTOSEukLGRExCrP_o';
-const APP_VERSION = 'v2026.11.15-a';  // atualizar a cada publicação
+const APP_VERSION = 'v2026.12.12-a';  // atualizar a cada publicação
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 const PROXY = SB + '/functions/v1/analyze-receipt';
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
@@ -1210,6 +1211,7 @@ function goTab(t, btn) {
   if(t==='ir') loadIR();
   if(t==='history') loadHist();
   if(t==='recorrentes') renderRecs();
+  if(t==='payslip') preencheEmpresa(false);
 }
 
 // ============================================================
@@ -1561,6 +1563,8 @@ function psLabel(tipo, raw){
 
 function fillPayslip(d) {
   if(d.month){ document.getElementById('pMonth').value=d.month; onPMonth(); }
+  const emp=d.employer||d.company||d.empresa||d.payee;
+  if(emp) document.getElementById('pEmp').value=emp;
   const norm=(v)=>Math.abs(parseFloat(v)||0);
   if(d.income){document.getElementById('pIncLines').innerHTML='';d.income.forEach(i=>{const a=norm(i.amount);if(a>0)addPSLine('inc',psLabel('inc',i.label),a,i.label);});}
   if(d.deductions){document.getElementById('pDedLines').innerHTML='';d.deductions.forEach(i=>{const a=norm(i.amount);if(a>0)addPSLine('ded',psLabel('ded',i.label),a,i.label);});}
@@ -2118,26 +2122,42 @@ function calcPS() {
   document.getElementById('pNet').textContent=f(g-d);
 }
 
+// O holerite entrava com fornecedor 'Holerite Jun/26', um nome novo a cada
+// mes. Agora o fornecedor e a empresa; 'Holerite Jun/26' fica no memo.
+const PS_EMP_KEY='jr_ps_empresa';
+function preencheEmpresa(forca){
+  const el=document.getElementById('pEmp'); if(!el) return;
+  const salRecs=(recs||[]).filter(r=>r.type==='income' && r.category==='salario').map(r=>r.name);
+  let ult=''; try{ ult=localStorage.getItem(PS_EMP_KEY)||''; }catch(e){}
+  const nomes=[...new Set([ult,...salRecs].filter(Boolean))];
+  const dl=document.getElementById('pEmpList');
+  if(dl) dl.innerHTML=nomes.map(n=>'<option value="'+String(n).replace(/"/g,'&quot;')+'">').join('');
+  if(forca || !el.value.trim()) el.value=nomes[0]||'';
+}
 async function savePayslip() {
   const mo=document.getElementById('pMonth').value;
   const ac=document.getElementById('pAcct').value;
   if(!mo){toast('⚠ Selecione o mês','#fbbf24','#0d0f14');return;}
+  let emp=(document.getElementById('pEmp').value||'').trim();
+  if(!emp){toast('⚠ Informe a empresa','#fbbf24','#0d0f14');return;}
+  const escolhida=avisaParecido(emp);
+  if(escolhida!==emp){ emp=escolhida; document.getElementById('pEmp').value=emp; }
   const date=document.getElementById('pDate').value||lastBusinessDay(mo);
   const label='Holerite '+fmtMo(mo);
   const gid=Date.now();let idx=0;const rows=[];
   document.querySelectorAll('#pIncLines .psrow').forEach(row=>{
     const lbl=row.querySelector('select').value;
     const amt=psNum(row.querySelector('input').value);
-    if(amt>0) rows.push({id:gid+(idx++),type:'income',amount:amt,date,payee:label,account:ac,category:INCMAP[lbl]||'salario',subcategory:SUBKEY[lbl]||subKeyOf(lbl),memo:label,is_deductible:marcaIR('income',INCMAP[lbl]||'salario',SUBKEY[lbl]||subKeyOf(lbl)),receipt_status:pB64?'attached':'pending',is_payslip:true,payslip_month:mo});
+    if(amt>0) rows.push({id:gid+(idx++),type:'income',amount:amt,date,payee:emp,payee_display:emp,account:ac,category:INCMAP[lbl]||'salario',subcategory:SUBKEY[lbl]||subKeyOf(lbl),memo:label,is_deductible:marcaIR('income',INCMAP[lbl]||'salario',SUBKEY[lbl]||subKeyOf(lbl)),receipt_status:pB64?'attached':'pending',is_payslip:true,payslip_month:mo});
   });
   document.querySelectorAll('#pDedLines .psrow').forEach(row=>{
     const lbl=row.querySelector('select').value;
     const amt=psNum(row.querySelector('input').value);
-    if(amt>0) rows.push({id:gid+(idx++),type:'expense',amount:amt,date,payee:label,account:ac,category:DEDMAP[lbl]||'outras-despesas',subcategory:SUBKEY[lbl]||subKeyOf(lbl),memo:label,is_deductible:marcaIR('expense',DEDMAP[lbl]||'outras-despesas',SUBKEY[lbl]||subKeyOf(lbl)),receipt_status:pB64?'attached':'pending',is_payslip:true,payslip_month:mo});
+    if(amt>0) rows.push({id:gid+(idx++),type:'expense',amount:amt,date,payee:emp,payee_display:emp,account:ac,category:DEDMAP[lbl]||'outras-despesas',subcategory:SUBKEY[lbl]||subKeyOf(lbl),memo:label,is_deductible:marcaIR('expense',DEDMAP[lbl]||'outras-despesas',SUBKEY[lbl]||subKeyOf(lbl)),receipt_status:pB64?'attached':'pending',is_payslip:true,payslip_month:mo});
   });
   if(!rows.length){toast('⚠ Preencha pelo menos um valor','#fbbf24','#0d0f14');return;}
   sync('busy');
-  try { await sbIns('transactions',rows); sync('ok'); toast(`✓ Holerite de ${fmtMo(mo)} registrado!`,'var(--green)','#0d0f14'); clearPayslip(); }
+  try { await sbIns('transactions',rows); sync('ok'); try{localStorage.setItem(PS_EMP_KEY,emp);}catch(e){} toast(`✓ Holerite de ${fmtMo(mo)} registrado!`,'var(--green)','#0d0f14'); clearPayslip(); }
   catch(e){ sync('err'); toast('✕ Erro: '+e.message,'var(--red)','white'); }
 }
 
@@ -2149,6 +2169,7 @@ function clearPayslip() {
   document.getElementById('pZone').classList.remove('has');
   document.getElementById('pAiBtn').disabled=true;document.getElementById('pAiSt').style.display='none';
   addPSLine('inc');addPSLine('ded');addPSLine('ded');calcPS();
+  preencheEmpresa(true);
 }
 
 // ============================================================
