@@ -155,11 +155,11 @@ document.addEventListener('focusout',function(e){
 <div class="toast" id="toast"></div>
 
 <script>
-var APP_VERSION='v2026.12.12-a';
+var APP_VERSION='v2026.12.12-b';
 document.addEventListener('DOMContentLoaded',function(){
   var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;
   // Esta tela não tinha login próprio; o auth.js injeta o dele.
-  JRAuth.protege(function(){ try{loadContasCache();}catch(err){} carregaPendentesClaude(); });
+  JRAuth.protege(function(){ try{loadContasCache();}catch(err){} carregaFornecedores(); carregaPendentesClaude(); });
 });
 var WORKER = 'https://financas-jr-emails.agente-x79.workers.dev';
 var SB = 'https://tggtktjblunlbsjbhlls.supabase.co';
@@ -656,7 +656,7 @@ function renderSuggestion(idx, sug, email) {
     +'<div class="sug-title">\u2728 IA '+confLabel+pdfBadge+'</div>'
     +'<div class="sug-grid">'
     +fxBadge
-    +'<div class="sug-field full"><label>Fornecedor</label><input type="text" id="sf_p'+idx+'" value="'+esc(sug.payee||'')+'"></div>'
+    +'<div class="sug-field full"><label>Fornecedor</label><input type="text" id="sf_p'+idx+'" list="jrPayeeList" data-orig="'+esc(sug.payee||'')+'" value="'+esc(sug.payee||'')+'" oninput="this.dataset.edited=1;notaFornecedor('+idx+')"><div id="sf_pn'+idx+'" style="font-size:11px;margin-top:4px"></div></div>'
     +'<div class="sug-field"><label>Valor R$ <span style="font-size:10px;color:var(--muted)">total</span></label><input type="number" step="0.01" id="sf_a'+idx+'" value="'+(sug.amount||'')+'" oninput="prevInstEmail('+idx+')"></div>'
     +'<div class="sug-field"><label>Data</label><input type="date" id="sf_d'+idx+'" value="'+(sug.date||today)+'"></div>'
     +cardNote
@@ -684,6 +684,136 @@ function renderSuggestion(idx, sug, email) {
     +'</div>';
   fillSubEmail(idx, sug.subcategory||'');
   onAcctFX(idx);   // define IOF conforme a conta (algumas sao isentas)
+  aplicaFornecedor(idx);
+}
+
+// ---------- Cadastro de fornecedores ----------
+// A sugestao (da IA ou do Claude) vinha com o nome "cru" do e-mail, ex.
+// 'Amazon', e nascia outra variante de quem voce ja registra como
+// 'Amazon.com'. Agora o nome sugerido e trocado pelo que voce ja usa:
+// o cadastro (payees) mais os nomes do seu historico de lancamentos.
+// Mesmas regras de "parecido" da tela Lancamentos.
+var FORN = {ok:false, grupos:{}, cad:{}};
+function normNomeF(s){ return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(); }
+function chaveNomeF(s){ return normNomeF(s).replace(/ /g,''); }
+function semParcela(s){ return String(s||'').replace(/\s*\(\d+\s*\/\s*\d+\)\s*$/,'').trim(); }
+function distNomeF(a,b){
+  if(a===b) return 0; var m=a.length,n=b.length; if(!m) return n; if(!n) return m;
+  var prev=[],cur=[],i,j; for(j=0;j<=n;j++) prev[j]=j;
+  for(i=1;i<=m;i++){ cur=[i]; for(j=1;j<=n;j++){ cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1)); } prev=cur; }
+  return prev[n];
+}
+function addNomeF(nome, n){
+  nome = semParcela(nome); var k = chaveNomeF(nome); if(!k) return;
+  var g = FORN.grupos[k] || (FORN.grupos[k] = {total:0, nomes:{}});
+  g.total += n; g.nomes[nome] = (g.nomes[nome]||0) + n;
+}
+function nomeDoGrupo(g){ var best=null,bn=-1; for(var nm in g.nomes){ if(g.nomes[nm]>bn){bn=g.nomes[nm];best=nm;} } return best; }
+async function carregaFornecedores(){
+  try {
+    var cache = sessionStorage.getItem('jr_forn_v1');
+    var dados = cache ? JSON.parse(cache) : null;
+    if (!dados) {
+      dados = {cad:[], hist:{}};
+      var r = await fetch(SB+'/rest/v1/payees?select=id,name,use_count&limit=5000', {headers:SBH});
+      if (r.ok) dados.cad = await r.json();
+      for (var pg=0; pg<60; pg++) {
+        var h = Object.assign({}, SBH, {'Range-Unit':'items','Range':(pg*1000)+'-'+(pg*1000+999)});
+        var rt = await fetch(SB+'/rest/v1/transactions?select=payee&order=id', {headers:h});
+        if (!rt.ok) break;
+        var lote = await rt.json();
+        lote.forEach(function(t){ if(t.payee){ var nm=semParcela(t.payee); dados.hist[nm]=(dados.hist[nm]||0)+1; } });
+        if (lote.length < 1000) break;
+      }
+      try { sessionStorage.setItem('jr_forn_v1', JSON.stringify(dados)); } catch(e){}
+    }
+    FORN.grupos = {}; FORN.cad = {};
+    (dados.cad||[]).forEach(function(p){ if(p && p.name){ FORN.cad[p.name]=p; addNomeF(p.name, 0); } });
+    Object.keys(dados.hist||{}).forEach(function(nm){ addNomeF(nm, dados.hist[nm]); });
+    FORN.ok = Object.keys(FORN.grupos).length > 0;
+    var dl = document.getElementById('jrPayeeList');
+    if (!dl) { dl = document.createElement('datalist'); dl.id = 'jrPayeeList'; document.body.appendChild(dl); }
+    dl.innerHTML = Object.keys(FORN.grupos).map(function(k){ return FORN.grupos[k]; })
+      .sort(function(a,b){ return b.total-a.total; })
+      .map(function(g){ return '<option value="'+esc(nomeDoGrupo(g))+'">'; }).join('');
+    document.querySelectorAll('input[id^="sf_p"][data-orig]').forEach(function(el){ aplicaFornecedor(el.id.slice(4)); });
+  } catch(e) { /* sem cadastro, a tela funciona como antes */ }
+}
+// nome ja usado com a mesma chave (mesmo nome sem espacos, pontos e acentos)
+function nomeExato(nome){ var g = FORN.grupos[chaveNomeF(semParcela(nome))]; return g ? nomeDoGrupo(g) : null; }
+// grupos parecidos, os mais usados primeiro
+function parecidosF(nome){
+  var k = chaveNomeF(nome), w = ' '+normNomeF(nome)+' ', out = [];
+  if (!k) return out;
+  Object.keys(FORN.grupos).forEach(function(k2){
+    if (k2 === k) return;
+    var curto = Math.min(k.length, k2.length), sim = false;
+    if (curto >= 5 && (k2.indexOf(k)===0 || k.indexOf(k2)===0)) sim = true;
+    else {
+      var nm = nomeDoGrupo(FORN.grupos[k2]), w2 = ' '+normNomeF(nm)+' ';
+      if (curto >= 4 && (w2.indexOf(w)>=0 || w.indexOf(w2)>=0)) sim = true;
+      else if (distNomeF(k, k2) <= Math.max(1, Math.floor(curto/6))) sim = true;
+    }
+    if (sim) out.push(FORN.grupos[k2]);
+  });
+  return out.sort(function(a,b){ return b.total-a.total; }).slice(0,3).map(nomeDoGrupo);
+}
+function canonico(nome){ return nomeExato(nome) || parecidosF(nome)[0] || null; }
+function aplicaFornecedor(idx){
+  var el = document.getElementById('sf_p'+idx);
+  if (!el || !FORN.ok) return;
+  if (!el.dataset.edited) {
+    var orig = el.dataset.orig || '';
+    var c = orig ? canonico(orig) : null;
+    el.value = c || orig;
+  }
+  notaFornecedor(idx);
+}
+function notaFornecedor(idx){
+  var el = document.getElementById('sf_p'+idx), nt = document.getElementById('sf_pn'+idx);
+  if (!el || !nt || !FORN.ok) return;
+  var v = el.value.trim(), orig = el.dataset.orig || '';
+  if (!v) { nt.innerHTML=''; return; }
+  var ex = nomeExato(v);
+  if (ex && ex === v) {
+    nt.style.color = 'var(--green)';
+    nt.textContent = '📇 Nome do seu cadastro' + (orig && orig !== v && !el.dataset.edited ? ' (a sugestão era “'+orig+'”)' : '');
+  } else if (ex) {
+    nt.style.color = 'var(--yellow)';
+    nt.textContent = '⚠ Você costuma usar “'+ex+'”';
+  } else {
+    var par = parecidosF(v);
+    nt.style.color = 'var(--yellow)';
+    nt.textContent = par.length ? '⚠ Parecido com: '+par.map(function(n){return '“'+n+'”';}).join(', ')
+                                : '🆕 Fornecedor novo, vai entrar no cadastro';
+  }
+}
+// Ao confirmar: nome que nao bate exatamente mas tem parecido -> pergunta
+function confirmaParecido(nome){
+  var ex = nomeExato(nome);
+  if (ex) return ex;
+  var par = parecidosF(nome);
+  if (!par.length) return nome;
+  return confirm('Já existe “'+par[0]+'” no seu histórico.\n\nUsar o nome que já existe?\n(Cancelar mantém “'+nome+'”.)') ? par[0] : nome;
+}
+// Mantem o cadastro (payees) em dia: soma um uso, ou cria o fornecedor novo
+async function registraFornecedor(nome, cat, sub, acct){
+  try {
+    var hoje = new Date().toISOString().slice(0,10), p = FORN.cad[nome];
+    if (p && p.id) {
+      await fetch(SB+'/rest/v1/payees?id=eq.'+encodeURIComponent(p.id), {method:'PATCH',
+        headers:Object.assign({}, SBH, {'Prefer':'return=minimal'}),
+        body:JSON.stringify({use_count:(p.use_count||0)+1, last_used:hoje})});
+      p.use_count = (p.use_count||0)+1;
+    } else {
+      await fetch(SB+'/rest/v1/payees?on_conflict=name', {method:'POST',
+        headers:Object.assign({}, SBH, {'Prefer':'resolution=ignore-duplicates,return=minimal'}),
+        body:JSON.stringify({name:nome, category:cat, subcategory:sub||null, account:acct||null, use_count:1, last_used:hoje})});
+      FORN.cad[nome] = {name:nome, use_count:1};
+    }
+    addNomeF(nome, 1);
+    try { sessionStorage.removeItem('jr_forn_v1'); } catch(e){}
+  } catch(e) {}
 }
 
 // ---------- Moeda estrangeira nos e-mails ----------
@@ -756,6 +886,10 @@ async function approve(idx, msgId) {
     if(fa && fr) fxData={originalAmount:fa, currency:document.getElementById('sf_fxc'+idx).value,
                          rate:fr, iof:document.getElementById('sf_fxi'+idx).checked, brl:amount};
   }
+  if (payee && FORN.ok) {
+    var escolhido = confirmaParecido(payee);
+    if (escolhido !== payee) { payee = escolhido; document.getElementById('sf_p'+idx).value = payee; }
+  }
   if (!payee || !amount || !date || !cat) { toast('\u26a0 Faltando: '+[!payee&&'fornecedor',!amount&&'valor',!date&&'data',!cat&&'categoria'].filter(Boolean).join(', '),'var(--yellow)'); return; }
   var gid = Date.now();
   var rows = [];
@@ -790,6 +924,7 @@ async function approve(idx, msgId) {
       body: JSON.stringify(body)
     });
     if (!r.ok) throw new Error(await r.text());
+    registraFornecedor(payee, cat, sub, acct);   // sem await: falha aqui nao desfaz o lancamento
     if (isClaude) {
       // Baixa o pendente. Se falhar, o lancamento JA esta salvo: avisa
       // alto, para voce nao confirmar de novo e duplicar.
