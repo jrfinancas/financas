@@ -187,6 +187,14 @@ try{ sessionStorage.setItem('jr_sess','1'); }catch(e){}
     </div>
     <div class="arrow">›</div>
   </a>
+  <a href="fornecedores.html">
+    <div class="icon" style="background:rgba(251,191,36,.15)">🔗</div>
+    <div class="label">
+      <strong>Fornecedores</strong>
+      <span>Unificar grafias diferentes do mesmo fornecedor</span>
+    </div>
+    <div class="arrow">›</div>
+  </a>
   </div>
 </div>
 
@@ -210,7 +218,7 @@ try{ sessionStorage.setItem('jr_sess','1'); }catch(e){}
 
 <script>
 // Porta de entrada: destrava aqui e os módulos abrem sem pedir de novo.
-const APP_VERSION='v2026.11.22-a';
+const APP_VERSION='v2026.12.12-a';
 document.addEventListener('DOMContentLoaded',function(){
   var e=document.getElementById('appVer'); if(e) e.textContent=APP_VERSION;
   JRAuth.protege(function(){});

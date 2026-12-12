@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<script src="auth.js"></script>
+<script>
+// Ao ABRIR o app numa nova sessao, comeca sempre pela tela de inicio.
+// Navegacao dentro da mesma sessao continua normal.
+(function(){
+  try{
+    if(!sessionStorage.getItem('jr_sess')){
+      sessionStorage.setItem('jr_sess','1');
+      var p = location.pathname;
+      if(!/(^|\/)(index\.html)?$/.test(p)) { location.replace('index.html'); }
+    }
+  }catch(e){}
+})();
+</script>
+
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Finanças JR · Fornecedores</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display:ital@0;1&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+:root{--bg:#0d0f14;--surface:#13161e;--surface2:#1a1e29;--border:#252a38;--text:#e8eaf0;--muted:#6b7280;--accent:#4f8ef7;--green:#34d399;--red:#f87171;--yellow:#fbbf24;--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
+html,body{height:100%}
+body{background:var(--bg);color:var(--text);font-family:'DM Sans',sans-serif;font-size:14px}
+header{display:flex;align-items:center;justify-content:space-between;padding:14px 20px;padding-top:calc(14px + var(--st));border-bottom:1px solid var(--border);position:sticky;top:0;z-index:100;background:rgba(13,15,20,.97);backdrop-filter:blur(16px)}
+.logo{font-family:'DM Serif Display',serif;font-size:20px;letter-spacing:-.5px}.logo span{color:var(--accent)}
+nav{display:flex;gap:4px;flex-wrap:wrap;align-items:center}
+nav a{text-decoration:none;color:var(--muted);padding:6px 10px;border-radius:8px;font-size:12px;font-weight:500;transition:all .2s}
+nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
+.main{max-width:860px;margin:0 auto;padding:20px 16px calc(20px + var(--sb))}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:14px}
+.card-title{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin-bottom:14px}
+.nota{font-size:12px;color:var(--muted);line-height:1.6}
+.fl{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:6px;display:block}
+.fi,.fs{width:100%;background:var(--surface2);border:1.5px solid var(--border);border-radius:8px;padding:11px 13px;color:var(--text);font-family:'DM Sans',sans-serif;font-size:15px;outline:none;transition:border-color .2s;-webkit-appearance:none;appearance:none}
+.fi:focus,.fs:focus{border-color:var(--accent)}
+.fs{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%236b7280' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 12px center;padding-right:32px}
+.fs option{background:var(--surface)}
+.fg{margin-bottom:13px}
+.fr{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:13px}
+.bsave{width:100%;padding:13px;background:var(--green);color:#0d0f14;border:none;border-radius:10px;font-family:'DM Sans',sans-serif;font-size:15px;font-weight:700;cursor:pointer}
+.bclear{width:100%;padding:11px;background:none;border:1.5px solid var(--border);border-radius:10px;color:var(--muted);font-family:'DM Sans',sans-serif;font-size:13px;cursor:pointer;margin-top:8px}
+/* grupos */
+.grp{background:var(--surface2);border:1px solid var(--border);border-radius:12px;margin-bottom:10px;padding:12px 13px}
+.grp.done{opacity:.6}
+.grp-h{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.grp-t{font-size:15px;font-weight:600;flex:1;min-width:0}
+.grp-n{font-size:11px;color:var(--muted)}
+.var{display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(37,42,56,.55);font-size:13px}
+.var:last-of-type{border-bottom:none}
+.var .nm{flex:1;min-width:0;overflow-wrap:anywhere}
+.var .ct{font-size:11px;color:var(--muted);flex-shrink:0;text-align:right}
+.var input{width:16px;height:16px;accent-color:var(--accent);flex-shrink:0}
+.lbl{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+.acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.acts input.fi{flex:1;min-width:160px;font-size:13px;padding:8px 10px}
+.b1{padding:9px 14px;background:var(--green);color:#0d0f14;border:none;border-radius:8px;font-weight:700;font-size:13px;cursor:pointer;font-family:'DM Sans',sans-serif}
+.b2{padding:9px 14px;background:none;border:1px solid var(--border);border-radius:8px;color:var(--muted);font-size:13px;cursor:pointer;font-family:'DM Sans',sans-serif}
+.b1:disabled{opacity:.5;cursor:default}
+#toast{position:fixed;bottom:calc(20px + var(--sb));left:50%;transform:translateX(-50%) translateY(70px);background:var(--green);color:#0d0f14;padding:11px 18px;border-radius:12px;font-weight:600;font-size:13px;opacity:0;transition:all .3s;z-index:10000;max-width:90vw;text-align:center}
+#toast.show{transform:translateX(-50%) translateY(0);opacity:1}
+.empty{text-align:center;color:var(--muted);padding:28px;font-size:13px}
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">Finanças <span>JR</span></div>
+  <nav>
+    <a href="index.html">← Início</a>
+    <a href="lancamentos.html">Lançamentos</a>
+    <a href="categorias.html">Categorias</a>
+    <a href="#" class="active">Fornecedores</a>
+    <span id="appVer" title="Versão carregada" style="font-size:10px;color:var(--muted);opacity:.6;margin-left:auto;align-self:center"></span>
+  </nav>
+</header>
+
+<div class="main">
+  <div class="card">
+    <div class="card-title">🔗 Unificar fornecedores</div>
+    <div class="nota">Cada grupo junta grafias que parecem ser o mesmo fornecedor. Marque o nome que deve ficar (ou escreva outro), desmarque à direita o que <b>não</b> é o mesmo fornecedor e toque em <b>Unificar</b>. Os lançamentos, as recorrentes e o cadastro passam a usar o nome escolhido. Nada muda antes disso, e cada grupo unificado pode ser desfeito.</div>
+    <div class="fr" style="margin-top:12px;margin-bottom:0">
+      <input class="fi" id="filtro" placeholder="Filtrar por nome..." oninput="render()">
+      <label class="chk" style="font-size:12px;color:var(--muted)"><input type="checkbox" id="verIgn" onchange="render()"> Mostrar os que marquei como diferentes</label>
+    </div>
+  </div>
+  <div id="resumo" class="nota" style="margin:0 4px 10px"></div>
+  <div id="lista"><div class="empty">Carregando seus lançamentos...</div></div>
+  <button class="bclear" id="mais" style="display:none" onclick="lim+=25;render()">Mostrar mais grupos</button>
+</div>
+
+<div id="toast"></div>
+<script>
+'use strict';
+const SB='https://tggtktjblunlbsjbhlls.supabase.co';
+const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRnZ3RrdGpibHVubGJzamJobGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyODM0MTksImV4cCI6MjA5MTg1OTQxOX0.POdSpd63K5WfCoLWn0LwqSm5SFRTOSEukLGRExCrP_o';
+// Getter: manda o token da sessao quando existe, senao cai na chave anon.
+const SBH={'apikey':KEY,
+  get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
+  'Content-Type':'application/json','Prefer':'return=representation'};
+const APP_VERSION='v2026.12.12-a';
+
+async function sbGet(t, q='') {
+  // A API devolve no MAXIMO 1000 linhas por chamada e ignora limit=5000.
+  // Sem paginar, 2026 (1476 lancamentos) chegava cortado e a aba IR somava
+  // 25 dos 55 dedutiveis: R$ [valor] em vez de R$ [valor]. 17/out/2026.
+  const PAG = 1000;
+  const lim = q.match(/(^|&)limit=(\d+)/);
+  // DOIS casos em que NAO se mexe na consulta:
+  //  - quem manda 'offset' ja esta paginando sozinho (calcMovimentos, em
+  //    contas.html). Paginar por cima disso soma a mesma transacao varias
+  //    vezes e estoura o saldo. Foi o que eu quebrei na v2026.10.17-b.
+  //  - quem pede um limit pequeno quer aquele teto mesmo: a checagem de
+  //    duplicata usa limit=3, o autocomplete de fornecedor usa limit=200.
+  if (/(^|&)offset=\d+/.test(q) || (lim && +lim[2] <= PAG)) {
+    const r = await fetch(`${SB}/rest/v1/${t}?${q}`, {headers: SBH});
+    if (!r.ok) throw new Error(await r.text());
+    return r.json();
+  }
+  // Paginar sem ordem estavel pode repetir ou pular linha entre as paginas.
+  // Todas as 13 tabelas tem 'id', entao ele serve de criterio de desempate.
+  let base = q.replace(/(^|&)limit=\d+/g, '').replace(/^&+/, '');
+  const m = base.match(/(^|&)order=([^&]*)/);
+  if (!m) base = base ? base + '&order=id.asc' : 'order=id.asc';
+  else if (!/\bid\b/.test(m[2]))
+    base = base.replace(/((^|&)order=)([^&]*)/, '$1$3,id.asc');
+  let off = 0, tudo = [];
+  for (;;) {
+    const r = await fetch(`${SB}/rest/v1/${t}?${base}&limit=${PAG}&offset=${off}`, {headers: SBH});
+    if (!r.ok) throw new Error(await r.text());
+    const lote = await r.json();
+    tudo = tudo.concat(lote);
+    if (lote.length < PAG) return tudo;
+    off += PAG;
+  }
+}
+async function sbIns(t,d){const r=await fetch(`${SB}/rest/v1/${t}`,{method:'POST',headers:SBH,body:JSON.stringify(d)});if(!r.ok)throw new Error(await r.text());return r.json();}
+async function sbUpd(t,id,d){const r=await fetch(`${SB}/rest/v1/${t}?id=eq.${id}`,{method:'PATCH',headers:SBH,body:JSON.stringify(d)});if(!r.ok)throw new Error(await r.text());return r.json();}
+async function sbDel(t,id){const r=await fetch(`${SB}/rest/v1/${t}?id=eq.${id}`,{method:'DELETE',headers:SBH});if(!r.ok)throw new Error(await r.text());}
+
+function toast(msg,bg,col){const t=document.getElementById('toast');t.textContent=msg;t.style.background=bg||'var(--green)';t.style.color=col||'#0d0f14';t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3500);}
+function esc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+const fmtD=d=>d?d.slice(8,10)+'/'+d.slice(5,7)+'/'+d.slice(2,4):'';
+
+// ---------- mesmas regras de "parecido" do lancamentos.html / emails.html ----------
+function normNome(s){ return String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim(); }
+function chaveNome(s){ return normNome(s).replace(/ /g,''); }
+const RX_PARC=/\s*\(\d+\s*\/\s*\d+\)\s*$/;
+function semParcela(s){ return String(s||'').replace(RX_PARC,'').trim(); }
+function distNome(a,b){
+  if(a===b) return 0; const m=a.length,n=b.length; if(!m) return n; if(!n) return m;
+  let prev=[],cur; for(let j=0;j<=n;j++) prev[j]=j;
+  for(let i=1;i<=m;i++){ cur=[i]; for(let j=1;j<=n;j++) cur[j]=Math.min(prev[j]+1,cur[j-1]+1,prev[j-1]+(a[i-1]===b[j-1]?0:1)); prev=cur; }
+  return prev[n];
+}
+// Parecido aqui e mais estrito que no autocomplete: 'Posto' nao puxa
+// 'Posto Shell' e 'Posto Ipiranga' para o mesmo grupo.
+function parecido(k1,k2){
+  const a=Math.min(k1.length,k2.length), b=Math.max(k1.length,k2.length);
+  if (a>=5 && a/b>=0.6 && (k1.startsWith(k2)||k2.startsWith(k1))) return true;
+  return distNome(k1,k2) <= Math.max(1, Math.floor(a/6));
+}
+
+let TX=[], CAD=[], RECS=[], GRUPOS=[], lim=25;
+const IGN_KEY='jr_unif_ignorar_v1', LOG_KEY='jr_unif_log_v1';
+const ign=()=>{ try{return JSON.parse(localStorage.getItem(IGN_KEY)||'{}');}catch(e){return {};} };
+const logs=()=>{ try{return JSON.parse(localStorage.getItem(LOG_KEY)||'{}');}catch(e){return {};} };
+function salvaLog(o){ try{localStorage.setItem(LOG_KEY,JSON.stringify(o));}catch(e){} }
+
+async function carregar(){
+  try{
+    [TX,CAD,RECS]=await Promise.all([
+      sbGet('transactions','select=id,payee,payee_display,date&order=id.asc'),
+      sbGet('payees','select=*&order=id.asc'),
+      sbGet('recorrentes','select=id,name&order=id.asc')]);
+    montaGrupos(); render();
+  }catch(e){ document.getElementById('lista').innerHTML='<div class="empty">✕ '+esc(e.message)+'</div>'; }
+}
+
+function montaGrupos(){
+  // 1) por chave (mesmo nome sem espacos, pontos, acentos e maiusculas)
+  const porChave={};
+  function add(nome,n,data){
+    const base=semParcela(nome); if(!base || /^transf/i.test(base)) return;
+    const k=chaveNome(base); if(!k) return;
+    const g=porChave[k]||(porChave[k]={k,total:0,nomes:{}});
+    const v=g.nomes[base]||(g.nomes[base]={nome:base,n:0,ult:''});
+    v.n+=n; g.total+=n; if(data && data>v.ult) v.ult=data;
+  }
+  TX.forEach(t=>{ if(t.payee) add(t.payee,1,t.date); });
+  CAD.forEach(p=>{ if(p.name) add(p.name,0,null); });
+  RECS.forEach(r=>{ if(r.name) add(r.name,0,null); });
+  // 2) grupo-estrela: cada chave vai para a mais usada que for parecida com ela
+  const ks=Object.values(porChave).sort((a,b)=>b.total-a.total||a.k.localeCompare(b.k));
+  const heads=[];
+  ks.forEach(g=>{
+    const h=heads.find(h=>parecido(h.k,g.k));
+    if(h) h.membros.push(g); else heads.push({k:g.k,membros:[g]});
+  });
+  GRUPOS=heads.map(h=>{
+    const vars=[].concat(...h.membros.map(m=>Object.values(m.nomes))).sort((a,b)=>b.n-a.n||a.nome.localeCompare(b.nome));
+    return {k:h.k, vars, total:vars.reduce((s,v)=>s+v.n,0)};
+  }).filter(g=>g.vars.length>1).sort((a,b)=>b.total-a.total);
+  // unificados antes (mesmo apos recarregar a pagina) continuam com o Desfazer
+  const LG=logs();
+  Object.keys(LG).forEach(k=>{ if(!GRUPOS.some(g=>g.k===k)) GRUPOS.push({k, vars:[], total:0}); });
+}
+
+function render(){
+  const f=normNome(document.getElementById('filtro').value), verIgn=document.getElementById('verIgn').checked;
+  const IG=ign(), LG=logs();
+  let gs=GRUPOS.filter(g=>verIgn || !IG[g.k]);
+  if(f) gs=gs.filter(g=>g.vars.some(v=>normNome(v.nome).includes(f)) || (LG[g.k] && normNome(LG[g.k].alvo).includes(f)));
+  const feitos=Object.keys(LG).length;
+  document.getElementById('resumo').textContent = GRUPOS.length+' grupos com grafias diferentes'
+    +(Object.keys(IG).length?' · '+Object.keys(IG).length+' marcados como diferentes':'')
+    +(feitos?' · '+feitos+' unificados nesta tela':'');
+  const html=gs.slice(0,lim).map(g=>{
+    const i=GRUPOS.indexOf(g), lg=LG[g.k];
+    if(lg) return '<div class="grp done"><div class="grp-h"><div class="grp-t">✓ '+esc(lg.alvo)+'</div><span class="grp-n">'+lg.tx.length+' lançamento(s) unificado(s)</span></div>'
+      +'<div class="acts"><button class="b2" onclick="desfazer('+i+')">↶ Desfazer</button></div></div>';
+    return '<div class="grp" id="g'+i+'"><div class="grp-h"><div class="grp-t">'+esc(g.vars[0].nome)+'</div><span class="grp-n">'+g.total+' lançamentos'+(IG[g.k]?' · marcado como diferente':'')+'</span></div>'
+      +'<div class="var"><span class="lbl" style="width:16px">fica</span><span class="nm lbl">grafia</span><span class="ct lbl">usos · último</span><span class="lbl">junta</span></div>'
+      +g.vars.map((v,j)=>'<div class="var"><input type="radio" name="r'+i+'" value="'+j+'"'+(j===0?' checked':'')+' onchange="document.getElementById(\'o'+i+'\').value=\'\'">'
+        +'<span class="nm">'+esc(v.nome)+'</span><span class="ct">'+(v.n?v.n+'× · '+fmtD(v.ult):'só no cadastro')+'</span>'
+        +'<input type="checkbox" id="c'+i+'_'+j+'" checked></div>').join('')
+      +'<div class="acts"><input class="fi" id="o'+i+'" placeholder="Ou escreva outro nome"><button class="b1" id="b'+i+'" onclick="unificar('+i+')">Unificar</button>'
+      +(IG[g.k]?'<button class="b2" onclick="ignorar('+i+',false)">Voltar a considerar</button>':'<button class="b2" onclick="ignorar('+i+',true)">São diferentes</button>')+'</div></div>';
+  }).join('');
+  document.getElementById('lista').innerHTML = html || '<div class="empty">Nenhum grupo para revisar. 🎉</div>';
+  document.getElementById('mais').style.display = gs.length>lim ? '' : 'none';
+}
+
+function ignorar(i,sim){ const IG=ign(); if(sim) IG[GRUPOS[i].k]=1; else delete IG[GRUPOS[i].k]; try{localStorage.setItem(IGN_KEY,JSON.stringify(IG));}catch(e){} render(); }
+
+async function patchIds(tab, ids, body){
+  for(let p=0;p<ids.length;p+=100){
+    const r=await fetch(`${SB}/rest/v1/${tab}?id=in.(${ids.slice(p,p+100).join(',')})`,{method:'PATCH',headers:Object.assign({},SBH,{'Prefer':'return=minimal'}),body:JSON.stringify(body)});
+    if(!r.ok) throw new Error(await r.text());
+  }
+}
+// troca o nome-base mantendo o "(2/3)" das parcelas antigas
+function troca(s, de, alvo){
+  if(s==null) return s;
+  const base=semParcela(s);
+  if(!de.has(base)) return s;
+  return alvo + s.slice(s.indexOf(base)+base.length);
+}
+
+async function unificar(i){
+  const g=GRUPOS[i];
+  const outro=document.getElementById('o'+i).value.trim();
+  const r=document.querySelector('input[name="r'+i+'"]:checked');
+  const alvo=outro || (r ? g.vars[+r.value].nome : g.vars[0].nome);
+  const incl=g.vars.filter((v,j)=>document.getElementById('c'+i+'_'+j).checked || v.nome===alvo);
+  const de=new Set(incl.map(v=>v.nome).filter(n=>n!==alvo));
+  if(!de.size){ toast('⚠ Marque ao menos uma grafia para juntar','var(--yellow)'); return; }
+  const tx=TX.filter(t=>de.has(semParcela(t.payee)) || (t.payee_display && de.has(semParcela(t.payee_display))));
+  const recs=RECS.filter(x=>de.has(x.name));
+  const cads=CAD.filter(p=>de.has(p.name));
+  if(!confirm('Unificar como “'+alvo+'”?\n\n'+[...de].map(n=>'• '+n).join('\n')
+     +'\n\n'+tx.length+' lançamento(s)'+(recs.length?', '+recs.length+' recorrente(s)':'')+(cads.length?' e '+cads.length+' nome(s) do cadastro':'')+' vão mudar.')) return;
+  const b=document.getElementById('b'+i); if(b){ b.disabled=true; b.textContent='Unificando...'; }
+  const log={alvo, de:[...de], tx:tx.map(t=>({id:t.id,payee:t.payee,payee_display:t.payee_display})), recs:recs.map(x=>({id:x.id,name:x.name})), cad:cads, criado:null, em:new Date().toISOString()};
+  const LG=logs(); LG[g.k]=log; salvaLog(LG);   // o registro vem ANTES: se cair no meio, da para desfazer
+  try{
+    // lancamentos: agrupa por resultado igual para mandar poucos PATCH
+    const lotes={};
+    tx.forEach(t=>{ const np=troca(t.payee,de,alvo), nd=troca(t.payee_display,de,alvo);
+      const kk=JSON.stringify([np,nd]); (lotes[kk]=lotes[kk]||[]).push(t.id); });
+    for(const kk in lotes){ const [np,nd]=JSON.parse(kk); await patchIds('transactions',lotes[kk],{payee:np,payee_display:nd}); }
+    if(recs.length) await patchIds('recorrentes',recs.map(x=>x.id),{name:alvo});
+    // cadastro: o nome que fica herda os dados da grafia mais usada; as outras saem
+    if(!CAD.some(p=>p.name===alvo)){
+      const mod=cads[0]||{};
+      const novo={name:alvo, category:mod.category||null, subcategory:mod.subcategory||null, account:mod.account||null,
+        use_count:cads.reduce((s,p)=>s+(p.use_count||0),0)||1, last_used:new Date().toISOString().slice(0,10)};
+      const rr=await fetch(`${SB}/rest/v1/payees?on_conflict=name`,{method:'POST',headers:Object.assign({},SBH,{'Prefer':'resolution=ignore-duplicates,return=representation'}),body:JSON.stringify(novo)});
+      if(!rr.ok) throw new Error(await rr.text());
+      const cr=await rr.json(); if(cr && cr[0]){ log.criado=cr[0].id; salvaLog(Object.assign(logs(),{[g.k]:log})); }
+    }
+    if(cads.length){
+      const rd=await fetch(`${SB}/rest/v1/payees?id=in.(${cads.map(p=>p.id).join(',')})`,{method:'DELETE',headers:Object.assign({},SBH,{'Prefer':'return=minimal'})});
+      if(!rd.ok) throw new Error(await rd.text());
+    }
+    try{ sessionStorage.removeItem('jr_forn_v1'); }catch(e){}
+    toast('✓ Unificado como “'+alvo+'”');
+  }catch(e){
+    toast('✕ Parou no meio: '+e.message+'. Use Desfazer.','var(--red)','white');
+  }
+  await carregarSemPerderLog();
+}
+
+async function carregarSemPerderLog(){
+  [TX,CAD,RECS]=await Promise.all([
+    sbGet('transactions','select=id,payee,payee_display,date&order=id.asc'),
+    sbGet('payees','select=*&order=id.asc'),
+    sbGet('recorrentes','select=id,name&order=id.asc')]);
+  montaGrupos();
+  render();
+}
+
+async function desfazer(i){
+  const g=GRUPOS[i], LG=logs(), log=LG[g.k]; if(!log) return;
+  if(!confirm('Desfazer a unificação “'+log.alvo+'”? Os '+log.tx.length+' lançamento(s) voltam aos nomes de antes.')) return;
+  try{
+    const lotes={};
+    log.tx.forEach(t=>{ const kk=JSON.stringify([t.payee,t.payee_display]); (lotes[kk]=lotes[kk]||[]).push(t.id); });
+    for(const kk in lotes){ const [p,d]=JSON.parse(kk); await patchIds('transactions',lotes[kk],{payee:p,payee_display:d}); }
+    for(const x of log.recs) await patchIds('recorrentes',[x.id],{name:x.name});
+    if(log.cad.length){
+      const ri=await fetch(`${SB}/rest/v1/payees?on_conflict=name`,{method:'POST',headers:Object.assign({},SBH,{'Prefer':'resolution=ignore-duplicates,return=minimal'}),body:JSON.stringify(log.cad)});
+      if(!ri.ok) throw new Error(await ri.text());
+    }
+    if(log.criado){ await fetch(`${SB}/rest/v1/payees?id=eq.${encodeURIComponent(log.criado)}`,{method:'DELETE',headers:Object.assign({},SBH,{'Prefer':'return=minimal'})}); }
+    delete LG[g.k]; salvaLog(LG);
+    try{ sessionStorage.removeItem('jr_forn_v1'); }catch(e){}
+    toast('↶ Desfeito');
+  }catch(e){ toast('✕ '+e.message,'var(--red)','white'); }
+  await carregarSemPerderLog();
+}
+
+// Tela sem login proprio: o auth.js injeta o dele e so libera com sessao.
+document.addEventListener('DOMContentLoaded',function(){
+  var e=document.getElementById('appVer'); if(e) e.textContent=APP_VERSION;
+  JRAuth.protege(function(){ carregar(); });
+});
+</script>
+</body>
+</html>
