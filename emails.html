@@ -120,6 +120,9 @@ document.addEventListener('focusout',function(e){
   <h1>&#128231; Captura de Emails</h1>
   <p class="sub">L&ecirc; emails do <strong>financasjrs@gmail.com</strong> e sugere lan&ccedil;amentos com IA</p>
 
+  <!-- Lancamentos que o Claude deixou na fila (tabela pendentes_claude) -->
+  <div id="claudePend"></div>
+
   <div class="card" id="cpfCard">
     <h3>&#128272; CPF (opcional)</h3>
     <p>Salvo com criptografia no dispositivo. Nunca enviado ao servidor.</p>
@@ -152,11 +155,11 @@ document.addEventListener('focusout',function(e){
 <div class="toast" id="toast"></div>
 
 <script>
-var APP_VERSION='v2026.11.02-b';
+var APP_VERSION='v2026.12.12-a';
 document.addEventListener('DOMContentLoaded',function(){
   var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;
   // Esta tela não tinha login próprio; o auth.js injeta o dele.
-  JRAuth.protege(function(){ try{loadContasCache();}catch(err){} });
+  JRAuth.protege(function(){ try{loadContasCache();}catch(err){} carregaPendentesClaude(); });
 });
 var WORKER = 'https://financas-jr-emails.agente-x79.workers.dev';
 var SB = 'https://tggtktjblunlbsjbhlls.supabase.co';
@@ -741,6 +744,10 @@ async function approve(idx, msgId) {
   var subEl = document.getElementById('sf_s'+idx);
   var sub = subEl ? (subEl.value || null) : null;
   var memo = document.getElementById('sf_m'+idx).value;
+  // Pendente do Claude: a marca vai no memo, que o Buscar do historico
+  // encontra. Assim da para saber depois quem sugeriu o lancamento.
+  var isClaude = ehClaude(msgId);
+  if (isClaude) memo = MARCA_CLAUDE + (memo ? ' \u00b7 '+memo : '');
   // metadados de moeda estrangeira (mesmo formato da aba Normal)
   var fxEl=document.getElementById('sf_fxon'+idx), fxData=null;
   if(fxEl && fxEl.checked){
@@ -783,12 +790,23 @@ async function approve(idx, msgId) {
       body: JSON.stringify(body)
     });
     if (!r.ok) throw new Error(await r.text());
-    var access_token = await getValidToken();
-    if (access_token) {
-      await fetch(WORKER, {
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({action:'mark_processed', message_id:msgId, access_token:access_token})
-      });
+    if (isClaude) {
+      // Baixa o pendente. Se falhar, o lancamento JA esta salvo: avisa
+      // alto, para voce nao confirmar de novo e duplicar.
+      var baixou = await baixaPendenteClaude(msgId, {status:'aprovado', group_id:gid});
+      if (!baixou) {
+        document.getElementById('sug'+idx).innerHTML = '<div style="text-align:center;padding:8px;color:var(--yellow);font-size:13px;font-weight:600">\u26a0 Lan\u00e7amento salvo, mas o pendente n\u00e3o saiu da fila. N\u00e3o confirme de novo: descarte-o.</div>';
+        toast('\u26a0 Salvo, mas o pendente continua na fila','var(--yellow)');
+        return;
+      }
+    } else {
+      var access_token = await getValidToken();
+      if (access_token) {
+        await fetch(WORKER, {
+          method:'POST', headers:{'Content-Type':'application/json'},
+          body: JSON.stringify({action:'mark_processed', message_id:msgId, access_token:access_token})
+        });
+      }
     }
     var card = document.getElementById('ec'+idx);
     card.classList.add('done');
@@ -798,6 +816,13 @@ async function approve(idx, msgId) {
 }
 
 async function skip(idx, msgId) {
+  if (ehClaude(msgId)) {
+    var ok = await baixaPendenteClaude(msgId, {status:'descartado'});
+    if (!ok) { toast('\u26a0 N\u00e3o consegui descartar o pendente','var(--red)'); return; }
+    document.getElementById('ec'+idx).classList.add('done');
+    document.getElementById('sug'+idx).innerHTML = '<div style="text-align:center;font-size:12px;color:var(--muted);padding:8px">Descartado</div>';
+    return;
+  }
   var access_token = await getValidToken();
   if (access_token) {
     await fetch(WORKER, {
@@ -808,6 +833,96 @@ async function skip(idx, msgId) {
   var card = document.getElementById('ec'+idx);
   card.classList.add('done');
   document.getElementById('sug'+idx).innerHTML = '<div style="text-align:center;font-size:12px;color:var(--muted);padding:8px">Ignorado</div>';
+}
+
+// ============================================================
+// PENDENTES DO CLAUDE (v2026.12.12-a)
+// O Claude manda sugestoes para a Edge Function receber-lancamento, que
+// grava SO na tabela pendentes_claude. Aqui cada pendente vira o mesmo
+// cartao de sugestao dos e-mails (conta, parcelas, cambio, categoria) e
+// so entra em transactions quando voce clica Confirmar.
+// ============================================================
+var MARCA_CLAUDE = 'via Claude';
+var CLAUDE_IDX0 = 10000;   // indices dos cartoes, longe dos e-mails (0, 1, 2...)
+function ehClaude(msgId){ return String(msgId).indexOf('claude-') === 0; }
+
+// PATCH so no pendente ainda pendente, pedindo a linha de volta: zero
+// linhas devolvidas e falha (licao de 3/out: RLS devolve [] sem erro).
+async function baixaPendenteClaude(msgId, campos){
+  var id = String(msgId).slice(7);
+  if (!/^\d+$/.test(id)) return false;
+  try{
+    var r = await fetch(SB+'/rest/v1/pendentes_claude?id=eq.'+id+'&status=eq.pendente', {
+      method:'PATCH',
+      headers: Object.assign({}, SBH, {'Prefer':'return=representation'}),
+      body: JSON.stringify(Object.assign({decidido_em:new Date().toISOString()}, campos))
+    });
+    if (!r.ok) return false;
+    var d = await r.json();
+    return Array.isArray(d) && d.length === 1;
+  }catch(e){ return false; }
+}
+
+function fmtQuando(iso){
+  try{ return new Date(iso).toLocaleString('pt-BR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'}); }
+  catch(e){ return ''; }
+}
+
+async function carregaPendentesClaude(){
+  var el = document.getElementById('claudePend');
+  if (!el) return;
+  try{
+    // categorias e contas antes de montar os menus
+    await carregaCatTab();
+    try{ await loadContasCache(); }catch(e){}
+    var r = await fetch(SB+'/rest/v1/pendentes_claude?status=eq.pendente&order=criado_em.asc,id.asc&select=*&limit=200', {headers:SBH});
+    if (!r.ok) throw new Error('HTTP '+r.status);
+    var lst = await r.json();
+    if (!Array.isArray(lst)) throw new Error('resposta inesperada');
+    if (!lst.length) { el.innerHTML = ''; return; }
+    el.innerHTML = '<div style="font-size:11px;color:var(--purple);margin-bottom:10px;font-weight:600">🤖 '
+      + lst.length + ' PENDENTE(S) DO CLAUDE · confira e confirme</div>';
+    lst.forEach(function(p, n){
+      var idx = CLAUDE_IDX0 + n;
+      var email = {
+        from: 'Claude · recebido em ' + fmtQuando(p.criado_em),
+        subject: p.fonte || p.payee || 'Lançamento sugerido',
+        preview: '', body: '', has_pdf: false,
+        message_id: 'claude-' + p.id
+      };
+      var card = document.createElement('div');
+      card.className = 'email-card';
+      card.id = 'ec'+idx;
+      card.style.borderColor = 'rgba(167,139,250,.35)';
+      card.innerHTML =
+          '<div class="email-from">'+esc(email.from)+'</div>'
+        + '<div class="email-subject">'+esc(email.subject)+'</div>'
+        + '<div id="sug'+idx+'"></div>';
+      card._email = email;
+      el.appendChild(card);
+      var sug = {
+        payee: p.payee, amount: (p.amount == null ? '' : Number(p.amount)), date: p.date,
+        category: p.category || '', subcategory: p.subcategory || '',
+        account: p.account || null, card_last4: p.card_last4 || null,
+        memo: p.memo || '', currency: p.currency || null,
+        amount_original: (p.amount_original == null ? '' : Number(p.amount_original)),
+        confidence: 1
+      };
+      renderSuggestion(idx, sug, email);
+      var t = document.querySelector('#sug'+idx+' .sug-title');
+      if (t) t.textContent = '🤖 Sugerido pelo Claude' + (p.amount == null ? ' · valor não veio no e-mail' : '');
+      // parcelas sugeridas
+      var inst = parseInt(p.installments, 10) || 1;
+      var s = document.getElementById('sf_in'+idx);
+      if (s && inst > 1) {
+        if (inst <= 12) s.value = String(inst);
+        else { s.value = 'custom'; var c = document.getElementById('sf_inc'+idx); if (c) c.value = inst; }
+        onInstEmail(idx);
+      }
+    });
+  }catch(e){
+    el.innerHTML = '<div class="card" style="border-color:var(--yellow)"><p style="margin:0;color:var(--yellow)">⚠ Não consegui ler os pendentes do Claude: '+esc(e.message)+'</p></div>';
+  }
 }
 
 async function init() {
