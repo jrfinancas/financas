@@ -42,6 +42,7 @@ Mais recente em cima. Repositório público: nada de valores, contas, contratos 
 - O prompt da Edge Function `analyze-receipt` ainda cita slugs antigos de categoria. Inofensivo: a tela ignora a categoria da IA e mapeia pelo rótulo (`PSMATCH`).
 
 **Aberto**
+- Leitura do nome da empresa (v24) e a tela de holerite só foram testadas com holerite fictício; o Roberto confere no próximo holerite real e avisa se algo sair errado.
 - Painel de IR não foi aberto no ar depois da publicação (precisa do desbloqueio do Roberto); código conferido por `node --check` e testes da `montaHolerite` fora da tela.
 - Holerites anteriores a outubro já estavam consistentes (julho lançado à mão, líquido do adiantamento).
 
