@@ -2,6 +2,24 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-13 (noite) — Duet
+
+**Feito** (`lancamentos.html` → `v2026.12.13-b`, commit ed6ee88; tela de holerite e painel de IR)
+- Teste da tela de holerite com dois holerites fictícios (mensal e 2ª parcela do 13º) enviados à `analyze-receipt`, sem gravar nada: leitura e líquido corretos nos dois.
+- Adiantamento deixou de virar despesa. Era gravado em `outras-despesas/taxas`, mas o adiantamento do dia 15 (e a 1ª parcela do 13º) já entra como receita quando cai na conta: o mesmo dinheiro contava duas vezes. Agora a linha "Adiantamento Salarial" ou "Adiantamento 13°" abate a maior linha de Salário Bruto ou 13° Salário (função pura `montaHolerite`), e a nota do lançamento diz que é líquido de adiantamento. Antes de gravar, a tela procura o adiantamento como receita de salário no ano e pede confirmação se não achar.
+- 13º com tratamento próprio, conforme o informe de rendimentos (IN RFB 2.060/2021): Quadro 5, linha 01 = 13º líquido (bruto menos INSS do 13º), linha 02 = IRRF do 13º. Subcategorias novas em `categorias`: `impostos/inss_13` e `impostos/ir_13` (dedutivel false). No painel de IR, 13º, INSS do 13º e IRRF do 13º saem dos rendimentos do ano, da dedução de INSS e do IRRF do ajuste, e aparecem num bloco "13º salário · tributação exclusiva (Quadro 5)". O CSV do IR marca essas linhas como "13º (exclusiva)". Constantes `EXCL_13` e `NAO_DEDUZ_NUNCA` no código.
+- Holerite só de 13º: data sugerida passa a ser o dia útil até 20 do mês, e o rótulo vira "Holerite 13º Mês/aa".
+- O memo de cada lançamento do holerite guarda o nome original da linha no holerite quando ele difere do rótulo da tela.
+- Dado corrigido com aprovação do Roberto: holerite de out/2026 tinha o adiantamento gravado como despesa. A linha de despesa foi apagada e o bruto ficou líquido do adiantamento (cópia das linhas originais guardada fora do repositório).
+
+**Para o Claude (chat) revisar**
+- Painel de IR e regra do IR são contexto do chat: conferir o bloco do 13º e atualizar `regra-do-ir.md` (13º em tributação exclusiva; a contagem de INSS no ano deixa de incluir o do 13º).
+- O prompt da Edge Function `analyze-receipt` ainda cita slugs antigos de categoria. Inofensivo: a tela ignora a categoria da IA e mapeia pelo rótulo (`PSMATCH`).
+
+**Aberto**
+- Painel de IR não foi aberto no ar depois da publicação (precisa do desbloqueio do Roberto); código conferido por `node --check` e testes da `montaHolerite` fora da tela.
+- Holerites anteriores a outubro já estavam consistentes (julho lançado à mão, líquido do adiantamento).
+
 ## 2026-12-13 (tarde) — Duet
 
 **Feito**
