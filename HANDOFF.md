@@ -2,6 +2,21 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-13 (tarde) — Duet
+
+**Feito**
+- Auditoria de segurança das tabelas que a tela Fornecedores usa (`payees`, `transactions`, `recorrentes`, `regras_fornecedor`, `categorias`), item 2 da fila da divisão de trabalho. As cinco já estavam corretas: RLS ligado, uma policy para `authenticated`, nenhum privilégio de tabela ou coluna para `anon`; leitura com a chave anon (XHR) devolve 401. Cadastro de usuários novos segue desligado.
+- Fora dessas tabelas havia três desvios da regra "anon sem privilégio nenhum". Corrigidos com aprovação do Roberto:
+  - `revoke all on all sequences in schema public from anon;` (o anon ainda tinha uso de 4 sequências)
+  - `alter default privileges for role postgres in schema public revoke all on tables / sequences / functions from anon;` (era a origem de "tabela nova nasce aberta")
+  - `revoke execute on function public.update_updated_at() from anon, public;` (função de gatilho; `authenticated` mantém)
+- Conferido depois, por consulta: 0 sequências com privilégio para `anon`, 0 funções executáveis por `anon`, 0 grants de tabela para `anon`; `authenticated` mantém as 11 sequências.
+
+**Aberto**
+- As default privileges do papel `supabase_admin` ainda dão privilégio a `anon` (tabelas, funções, sequências). O papel `postgres` não pode alterá-las. Tabela criada pelo SQL Editor pertence a `postgres` e já nasce sem `anon`, mas a migração de tabela nova continua levando o `revoke all ... from anon` por garantia.
+- `authenticated` tem TRUNCATE, REFERENCES e TRIGGER em 17 tabelas, além dos quatro da regra. A API não expõe esses três; decidido deixar como está.
+- `categorias` tem a policy com nome `categorias_auth` (as outras usam `jr_authenticated`). Só o nome difere.
+
 ## 2026-12-13 — Duet
 
 **Feito**
