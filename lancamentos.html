@@ -941,7 +941,7 @@ document.addEventListener('focusout',function(e){
 // ============================================================
 const SB  = 'https://tggtktjblunlbsjbhlls.supabase.co';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRnZ3RrdGpibHVubGJzamJobGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyODM0MTksImV4cCI6MjA5MTg1OTQxOX0.POdSpd63K5WfCoLWn0LwqSm5SFRTOSEukLGRExCrP_o';
-const APP_VERSION = 'v2026.12.13-e';  // atualizar a cada publicação
+const APP_VERSION = 'v2026.12.13-f';  // atualizar a cada publicação
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 const PROXY = SB + '/functions/v1/analyze-receipt';
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
@@ -2319,10 +2319,40 @@ async function savePayslip() {
   if(!m.rows.length){toast('⚠ Preencha pelo menos um valor','#fbbf24','#0d0f14');return;}
   // O adiantamento tem de estar no histórico como receita; senão, abater
   // aqui deixaria a receita do mês menor que o bruto.
+  // Valida pela SUBCATEGORIA, não só pela categoria: salario_bruto e
+  // 13_salario têm a mesma categoria 'salario'. A 1ª parcela do 13º lançada
+  // como salario_bruto vai para os rendimentos tributáveis do ano, quando o
+  // 13º inteiro é tributação exclusiva (claude/13o-no-painel-de-ir.md, bug 1).
   for(const a of m.adiant){
-    let achou=[];
-    try{ achou=await sbGet('transactions',`type=eq.income&category=eq.salario&amount=eq.${a.amt}&date=gte.${mo.slice(0,4)}-01-01&date=lte.${date}&select=id,date&limit=3`); }catch(e){}
-    if(!achou.length && !confirm(`Não achei o ${a.lbl.toLowerCase()} de R$ ${fmt(a.amt)} lançado como receita de salário neste ano.\n\nO holerite vai gravar a receita já líquida dele. Se ele ainda não foi lançado, lance-o antes.\n\nGravar assim mesmo?`)) return;
+    const ano=mo.slice(0,4), eh13=a.lbl==='Adiantamento 13\u00b0';
+    const subOk=eh13?'13_salario':'salario_bruto', subErr=eh13?'salario_bruto':'13_salario';
+    let lst=[];
+    try{ lst=await sbGet('transactions',`type=eq.income&category=eq.salario&date=gte.${ano}-01-01&date=lte.${date}&select=id,date,amount,subcategory,memo&order=date.asc&limit=100`); }catch(e){}
+    const mesmo=t=>Math.abs((parseFloat(t.amount)||0)-a.amt)<0.005;
+    const dt=t=>String(t.date||'').slice(8,10)+'/'+String(t.date||'').slice(5,7);
+    if(lst.some(t=>t.subcategory===subOk&&mesmo(t))) continue;
+    const errado=lst.filter(t=>t.subcategory===subErr&&mesmo(t));
+    if(eh13 && errado.length){
+      const t=errado[0];
+      if(!confirm(`A 1ª parcela do 13º (R$ ${fmt(a.amt)}, em ${dt(t)}) está lançada como Salário Bruto, não como 13º Salário.\n\nAssim ela entra nos rendimentos tributáveis do ano. O 13º inteiro, as duas parcelas, é tributação exclusiva, e o imposto calculado sairia maior.\n\nOK = passar esse lançamento para 13º Salário e gravar o holerite\nCancelar = não gravar agora`)) return;
+      try{ await sbUpd('transactions',t.id,{subcategory:'13_salario',is_deductible:marcaIR('income','salario','13_salario'),memo:(t.memo?t.memo+' \u00b7 ':'')+'subcategoria corrigida pelo app (1\u00aa parcela do 13\u00ba)'}); }
+      catch(e){ toast('⚠ Não consegui corrigir a 1ª parcela: '+e.message,'#f87171','#fff'); return; }
+      continue;
+    }
+    // Espelho do bug 1: adiantamento salarial lançado como 13º. Sem este aviso a
+    // mensagem dizia "não achei" e o risco era lançar de novo e duplicar.
+    if(!eh13 && errado.length){
+      const t=errado[0];
+      if(!confirm(`O adiantamento salarial de R$ ${fmt(a.amt)} j\u00e1 est\u00e1 lan\u00e7ado, em ${dt(t)}, mas como 13\u00ba Sal\u00e1rio, n\u00e3o como Sal\u00e1rio Bruto.\n\nN\u00e3o lance de novo, para n\u00e3o duplicar: corrija a subcategoria desse lan\u00e7amento no Hist\u00f3rico. Enquanto estiver como 13\u00ba, ele fica fora dos rendimentos tribut\u00e1veis do ano.\n\nGravar o holerite assim mesmo?`)) return;
+      continue;
+    }
+    const outros=lst.filter(t=>t.subcategory===subOk);
+    const nome=eh13?'a 1ª parcela do 13º':'o adiantamento salarial';
+    const comoLanc=eh13?'13º Salário':'Salário Bruto';
+    const msg = outros.length && eh13
+      ? `O holerite informa 1ª parcela do 13º de R$ ${fmt(a.amt)}, mas o 13º lançado neste ano tem outro valor: ${outros.map(t=>'R$ '+fmt(t.amount)+' em '+dt(t)).join(', ')}.\n\nConfira qual está certo antes de gravar.\n\nGravar assim mesmo?`
+      : `Não achei ${nome} de R$ ${fmt(a.amt)} ${eh13?'lançada':'lançado'} como ${comoLanc} neste ano.\n\nO holerite vai gravar a receita já líquida dele. Se ele ainda não foi lançado, lance-o antes, como ${comoLanc}.\n\nGravar assim mesmo?`;
+    if(!confirm(msg)) return;
   }
   const label='Holerite '+(soDecimo()?'13º ':'')+fmtMo(mo);
   const gid=Date.now();let idx=0;
@@ -2615,7 +2645,7 @@ async function loadIR() {
         <span style="font-weight:600;color:var(--yellow)">−R$ ${fmt(treemb)}</span></div>
       <div style="font-size:11px;color:var(--muted);padding:4px 0 0">Bruto R$ ${fmt(tbruto)} − reembolso R$ ${fmt(treemb)} = R$ ${fmt(te)}.</div>`:'') +
       (d13.length||i13.length||r13.length?`<div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:14px 0 6px">13\u00ba sal\u00e1rio \u00b7 tributa\u00e7\u00e3o exclusiva (Quadro 5 do informe)</div>
-      <div class="ircrow" style="font-size:12px"><span>13\u00ba bruto <span style="font-size:10px;color:var(--muted)">(${d13.length})</span></span><span>R$ ${fmt(s13(d13))}</span></div>
+      <div class="ircrow" style="font-size:12px"><span>13\u00ba bruto <span style="font-size:10px;color:var(--muted)">(${d13.length} ${d13.length===1?'linha':'linhas'})</span></span><span>R$ ${fmt(s13(d13))}</span></div>${d13.length===1?`<div style="font-size:11px;color:var(--yellow);padding:2px 0 4px">13\u00ba lan\u00e7ado em 1 linha. Se a sua empresa paga em duas parcelas, confira se a outra n\u00e3o foi lan\u00e7ada como Sal\u00e1rio Bruto.</div>`:''}
       <div class="ircrow" style="font-size:12px"><span>\u2212 INSS do 13\u00ba <span style="font-size:10px;color:var(--muted)">(${i13.length}) \u00b7 n\u00e3o entra no INSS do ano</span></span><span>R$ ${fmt(s13(i13))}</span></div>
       <div class="ircrow"><span style="font-weight:600">Linha 01 \u00b7 13\u00ba l\u00edquido</span><span style="font-weight:600">R$ ${fmt(s13(d13)-s13(i13))}</span></div>
       <div class="ircrow"><span style="font-weight:600">Linha 02 \u00b7 IRRF sobre o 13\u00ba <span style="font-size:10px;color:var(--muted)">(${r13.length})</span></span><span style="font-weight:600;color:var(--yellow)">R$ ${fmt(s13(r13))}</span></div>`:'') + `
