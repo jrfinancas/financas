@@ -2,6 +2,29 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-13 (tarde) — Duet: bugs B1–B5
+
+**Situação dos cinco bugs da lista**
+- B1 (dia de fechamento/vencimento do cartão não salvava em `contas.html`): já resolvido antes; colunas existem e os três cartões têm os dois dias gravados. A edição do cartão Santander Unique Visa preenche o formulário sem erro.
+- B2 (parcela com data no dia 1): já resolvido; `dataParcela()` em `lancamentos.html` e `emails.html`. Nenhum grupo parcelado do histórico com dia trocado.
+- B3 (recorrente Dividido sem subcategoria): **corrigido agora**. Causa: slugs de subcategoria da versão antiga, com cada letra acentuada trocada por `_` (`condom_nio`, `g_s`, `_gua`, `taxas_banc_rias`...). O select não os reconhece e mostra "—"; lançar a recorrente copiava o slug errado para `transactions`. Também em `payees` (o autocomplete preenchia uma subcategoria que o select descartava).
+- B4 (pagamento de fatura como taxa bancária): já resolvido; `faturas.html` grava `type transfer`, `category transferencia`, `is_fatura_payment`. Nenhum pagamento de fatura em `taxas-bancarias` no histórico.
+- B5 (valor da fatura no fluxo): já atendido pelo `fluxo.html` (projeta a fatura somando os lançamentos do ciclo, desde 6/dez). O código antigo do B5 em `faturas.html` foi **removido**: ao pagar, trocava o valor da primeira recorrente cujo nome contivesse o nome do cartão pelo valor pago.
+
+**Feito** (commit 19801c7)
+- `lancamentos.html` v2026.12.13-c: `SUB_LEGADO` (montado em `carregaCatTab`, a partir dos rótulos da tabela), `subValida()` e `rotuloSub()`. Usados ao mostrar o cartão da recorrente (`recCatTxt`, agora com categoria e subcategoria, inclusive no Dividido), ao editar (`editRec`, `addRecSLine`), no modal de lançar e em `doLaunchRec` (grava o slug da tabela).
+- `lancamentos.html`: `recSAcct` (conta do recorrente Dividido) entra em `montaSelectsConta`; estava chumbado no HTML só com cartões Santander/Porto e a conta corrente Santander.
+- `faturas.html` v2026.12.13-b: removido o PATCH antigo em `recorrentes`.
+- Correção de dados em lote, com aprovação explícita do Roberto: subcategorias no formato antigo trocadas pelo slug da tabela em 30 lançamentos, 7 recorrentes e 90 fornecedores (`payees`); 3 fornecedores de saúde numa subcategoria que não existe mais receberam a escolhida pelo Roberto; 1 pagamento de fatura com categoria vazia passou a `transferencia`. Nenhuma marca de dedutível mudou (conferido recalculando). Conferido relendo as tabelas: zero subcategorias fora de `categorias` em `transactions`, `recorrentes` e `payees`.
+
+**Aberto**
+- `upsertPayee` (merge-duplicates) continua sobrescrevendo a categoria do cadastro com o último uso; agora grava slug válido porque vem do select.
+- `fluxo.html` (contexto do Claude): `addMonths` usa `setMonth` (dia 31 rola para o mês seguinte) e a projeção de recorrentes não repete frequência trimestral nem semestral. Não mexi.
+- Pagamento de fatura e tarifas do mesmo banco usam o mesmo fornecedor (razão social); o cadastro do fornecedor fica em taxa bancária. Não causa erro hoje porque o pagamento é gravado pela tela de faturas com categoria fixa.
+
+**Cuidado**
+- Subcategoria nova ou renomeada na tela Categorias muda o mapa `SUB_LEGADO` só para slugs antigos; slug que não for reconhecido é gravado como veio (não inventa).
+
 ## 2026-12-13 (noite) — Duet
 
 **Feito** (`lancamentos.html` → `v2026.12.13-b`, commit ed6ee88; tela de holerite e painel de IR)
