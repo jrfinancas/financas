@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="pt-BR"><head>
 <script src="auth.js"></script>
+<script src="regras.js"></script>
 <script>
 // Ao ABRIR o app numa nova sessao, comeca sempre pela tela de inicio.
 // Navegacao dentro da mesma sessao continua normal.
@@ -564,6 +565,7 @@ nav a.active, nav a:hover { background: var(--surface2); color: var(--accent); }
         <div id="nSubRow"><label class="fl">Subcategoria</label><select class="fs" id="nSub" onchange="atualizaDedBadge('n')"><option value="">—</option></select></div>
       </div>
       <div id="nDedBadge" class="dedbadge" style="display:none">⭐ Dedutível no IR</div>
+      <div id="nRegraHint" style="display:none;font-size:11px;color:var(--green);margin:-4px 0 10px"></div>
       <label class="fl">Status do Comprovante</label>
       <div id="nRSRow"><div class="rstatus">
         <button class="rbtn on na" id="rAtt" onclick="setRS('att',this)">✓ Anexado</button>
@@ -799,6 +801,7 @@ nav a.active, nav a:hover { background: var(--surface2); color: var(--accent); }
           </select></div>
           <div><label class="fl">Subcategoria</label><select class="fs" id="recSub"><option value="">—</option></select></div>
         </div>
+        <div id="recRegraHint" style="display:none;font-size:11px;color:var(--green);margin:-6px 0 10px"></div>
       </div>
       <div id="recSplitSec" style="display:none">
         <div class="fr">
@@ -930,7 +933,7 @@ document.addEventListener('focusout',function(e){
 // ============================================================
 const SB  = 'https://tggtktjblunlbsjbhlls.supabase.co';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRnZ3RrdGpibHVubGJzamJobGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyODM0MTksImV4cCI6MjA5MTg1OTQxOX0.POdSpd63K5WfCoLWn0LwqSm5SFRTOSEukLGRExCrP_o';
-const APP_VERSION = 'v2026.12.12-a';  // atualizar a cada publicação
+const APP_VERSION = 'v2026.12.13-a';  // atualizar a cada publicação
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 const PROXY = SB + '/functions/v1/analyze-receipt';
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
@@ -1185,6 +1188,7 @@ function startApp() {
   // A tabela 'categorias' manda nas listas e na regra do IR. Busca aqui,
   // uma vez por sessao da aba, e remonta os selects com o que vier.
   try{ acLigaTudo(); }catch(e){ console.error('autocomplete:',e); }
+  if(window.JRRegras) JRRegras.carregar();
   carregaCatTab().then(function(){
     try{
       montaSelectsCategoria();
@@ -1524,6 +1528,7 @@ function fillNormal(d) {
   if(d.payee){document.getElementById('nPay').value=d.payee;badge('nPayBadge');}
   if(d.type) setType('n',d.type==='income'?'inc':'exp');
   if(d.category){document.getElementById('nCat').value=d.category;onCatCh('n');badge('nCatBadge');}
+  if(d.payee) aplicaRegra('n');
   if(d.memo) document.getElementById('nMemo').value=d.memo;
   if(d.installments>1){document.getElementById('nInst').value=d.installments;calcInst();}
   const acct=acctFromCard(d.card_last4);
@@ -1677,6 +1682,8 @@ function acLigaTudo(){
     if(p.subcategory) setTimeout(function(){
       document.getElementById('nSub').value=p.subcategory; atualizaDedBadge('n');
     },50);
+    // regra do fornecedor vence o "último uso" do cadastro
+    setTimeout(function(){ aplicaRegra('n'); },60);
   });
   acAttach('ePay', function(p){
     if(p.category){ document.getElementById('eCat').value=p.category; fillSub('eSub','eCat'); }
@@ -1685,6 +1692,13 @@ function acLigaTudo(){
   acAttach('recName', function(p){
     if(p.category){ document.getElementById('recCat').value=p.category; fillSub('recSub','recCat'); }
     if(p.subcategory) setTimeout(function(){ document.getElementById('recSub').value=p.subcategory; },50);
+    setTimeout(function(){ aplicaRegra('rec'); },60);
+  });
+  // nome digitado sem escolher da lista: aplica ao sair do campo
+  ['nPay','recName'].forEach(function(id){
+    const el=document.getElementById(id);
+    if(el && !el._regraOn){ el._regraOn=true;
+      el.addEventListener('change', function(){ aplicaRegra(id==='nPay'?'n':'rec'); }); }
   });
   acAttach('sPay');   // o Dividido tem categoria por linha
 }
@@ -1729,6 +1743,41 @@ function avisaParecido(nome){
     + p[0].name + (p[0].use_count?'  ('+p[0].use_count+' lançamentos)':'') + outros
     + '\n\nUsar o nome que já existe?\n\nOK = usa "'+p[0].name+'"\nCancelar = mantém "'+nome+'"';
   return confirm(msg) ? p[0].name : nome;
+}
+
+// ---- regra de subcategoria por fornecedor (regras.js) ----
+// Só para lançamento NOVO: a aba Normal e a recorrente nova. Edição de
+// lançamento ou de recorrente existente não é tocada, e o histórico também
+// não. A regra só preenche; o Roberto pode trocar antes de gravar.
+function aplicaRegra(px){
+  const hint=document.getElementById(px==='n'?'nRegraHint':'recRegraHint');
+  const esconde=function(){ if(hint){ hint.style.display='none'; hint.textContent=''; } return false; };
+  if(!window.JRRegras) return esconde();
+  if(px==='n' && nType==='trf') return esconde();
+  if(px==='rec' && document.getElementById('recEditId').value) return esconde();
+  const nome=document.getElementById(px==='n'?'nPay':'recName').value;
+  const r=JRRegras.para(nome);
+  if(!r) return esconde();
+  const catId=px==='n'?'nCat':'recCat', subId=px==='n'?'nSub':'recSub';
+  const cat=document.getElementById(catId), sub=document.getElementById(subId);
+  cat.value=r.categoria;
+  if(cat.value!==r.categoria){                        // categoria fora do menu
+    if(hint){ hint.style.display='block'; hint.style.color='var(--yellow)';
+      hint.textContent='⚠ A regra deste fornecedor aponta para uma categoria que não está no menu.'; }
+    return false;
+  }
+  if(px==='n') onCatCh('n'); else fillSub('recSub','recCat');
+  sub.value=r.subcategoria||'';
+  const okSub=!r.subcategoria || sub.value===r.subcategoria;
+  if(px==='n') atualizaDedBadge('n');
+  if(hint){
+    hint.style.display='block';
+    hint.style.color=okSub?'var(--green)':'var(--yellow)';
+    const op=sub.options[sub.selectedIndex];
+    hint.textContent=okSub ? JRRegras.rotulo(r, op && op.value ? op.textContent : '')
+      : '⚠ A subcategoria da regra está inativa. Escolha outra ou corrija a regra em Fornecedores.';
+  }
+  return okSub;
 }
 
 async function upsertPayee(name,cat,sub) {
@@ -1972,6 +2021,7 @@ function clearNormal() {
   document.getElementById('nDedBadge').style.display='none';
   document.getElementById('nAiSt').style.display='none';
   ['nAmtBadge','nDateBadge','nPayBadge','nCatBadge','nAcctBadge'].forEach(id=>{const e=document.getElementById(id);if(e)e.style.display='none';});
+  { const h=document.getElementById('nRegraHint'); if(h){ h.style.display='none'; h.textContent=''; } }
   nB64=null; pendFX=null; fxOn=false;
   document.getElementById('nImg').style.display='none';
   document.getElementById('nPh').style.display='block';
@@ -2769,6 +2819,7 @@ function clearRec() {
   document.getElementById('recEditId').value='';
   document.getElementById('recFormTitle').textContent='🔁 Nova Recorrente';
   toggleRecSplit();updRecDate();
+  { const h=document.getElementById('recRegraHint'); if(h){ h.style.display='none'; h.textContent=''; } }
   setRecType('exp',document.querySelector('#tab-recorrentes .ttype .tbtn'));
 }
 
@@ -2943,6 +2994,7 @@ function editRec(id) {
   document.getElementById('recLType').value=r.launch_type||'simple';
   document.getElementById('recEditId').value=r.id;
   document.getElementById('recFormTitle').textContent='✎ Editar Recorrente';
+  { const h=document.getElementById('recRegraHint'); if(h){ h.style.display='none'; h.textContent=''; } }
   document.getElementById('recEndDate').value=r.end_date||'';
   document.getElementById('recAlertDays').value=r.alert_days||3;
   document.getElementById('recEstimated').checked=r.is_estimated||false;

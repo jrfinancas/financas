@@ -2,6 +2,7 @@
 <html lang="pt-BR">
 <head>
 <script src="auth.js"></script>
+<script src="regras.js"></script>
 <script>
 // Ao ABRIR o app numa nova sessao, comeca sempre pela tela de inicio.
 // Navegacao dentro da mesma sessao continua normal.
@@ -64,6 +65,16 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 #toast{position:fixed;bottom:calc(20px + var(--sb));left:50%;transform:translateX(-50%) translateY(70px);background:var(--green);color:#0d0f14;padding:11px 18px;border-radius:12px;font-weight:600;font-size:13px;opacity:0;transition:all .3s;z-index:10000;max-width:90vw;text-align:center}
 #toast.show{transform:translateX(-50%) translateY(0);opacity:1}
 .empty{text-align:center;color:var(--muted);padding:28px;font-size:13px}
+/* regras */
+.rg{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid rgba(37,42,56,.55);font-size:13px}
+.rg:last-child{border-bottom:none}
+.rg .nm{flex:1;min-width:0;overflow-wrap:anywhere}
+.rg .cs{font-size:12px;color:var(--muted);flex:1;min-width:0}
+.rg.off .nm,.rg.off .cs{opacity:.45;text-decoration:line-through}
+.rg button{padding:6px 10px;font-size:12px}
+.tabs2{display:flex;gap:6px;margin:12px 0 8px;flex-wrap:wrap}
+.tabs2 button{padding:7px 12px;border-radius:8px;border:1px solid var(--border);background:none;color:var(--muted);font-size:12px;cursor:pointer;font-family:'DM Sans',sans-serif}
+.tabs2 button.on{background:var(--surface2);color:var(--accent);border-color:var(--accent)}
 </style>
 </head>
 <body>
@@ -80,6 +91,25 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 </header>
 
 <div class="main">
+  <div class="card" id="cardRegras">
+    <div class="card-title">📌 Regras de subcategoria</div>
+    <div class="nota">Um fornecedor com regra já chega com a categoria e a subcategoria certas nos <b>lançamentos novos</b>: aba Normal, recorrente nova, E-mails (inclusive os pendentes do Claude) e Lançar da Conciliação. A regra só preenche o formulário, e você pode trocar antes de gravar. <b>O histórico não muda.</b></div>
+    <div class="fg" style="margin-top:14px"><label class="fl">Fornecedor</label>
+      <input class="fi" id="rgNome" list="rgNomes" autocomplete="off" placeholder="Nome como você lança" oninput="rgDica()">
+      <datalist id="rgNomes"></datalist>
+      <div class="nota" id="rgDica" style="margin-top:5px"></div></div>
+    <div class="fr">
+      <div><label class="fl">Categoria</label><select class="fs" id="rgCat" onchange="rgFillSub()"></select></div>
+      <div><label class="fl">Subcategoria</label><select class="fs" id="rgSub"><option value="">—</option></select></div>
+    </div>
+    <button class="bsave" id="rgSalvar" onclick="rgSalvar()">Salvar regra</button>
+    <div class="tabs2">
+      <button id="tbAtivas" class="on" onclick="rgAba('ativas')">Minhas regras</button>
+      <button id="tbSug" onclick="rgAba('sug')">Sugestões</button>
+    </div>
+    <div id="rgLista" class="nota">Carregando...</div>
+  </div>
+
   <div class="card">
     <div class="card-title">🔗 Unificar fornecedores</div>
     <div class="nota">Cada grupo junta grafias que parecem ser o mesmo fornecedor. Marque o nome que deve ficar (ou escreva outro), desmarque à direita o que <b>não</b> é o mesmo fornecedor e toque em <b>Unificar</b>. Os lançamentos, as recorrentes e o cadastro passam a usar o nome escolhido. Nada muda antes disso, e cada grupo unificado pode ser desfeito.</div>
@@ -102,7 +132,7 @@ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6
 const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json','Prefer':'return=representation'};
-const APP_VERSION='v2026.12.12-a';
+const APP_VERSION='v2026.12.13-a';
 
 async function sbGet(t, q='') {
   // A API devolve no MAXIMO 1000 linhas por chamada e ignora limit=5000.
@@ -166,6 +196,8 @@ function parecido(k1,k2){
 }
 
 let TX=[], CAD=[], RECS=[], GRUPOS=[], lim=25;
+let RG=[], CATS=[], rgAbaAtual='ativas', rgEditId=null;
+const SEL_TX='select=id,payee,payee_display,date,category,subcategory,type&order=id.asc';
 const IGN_KEY='jr_unif_ignorar_v1', LOG_KEY='jr_unif_log_v1';
 const ign=()=>{ try{return JSON.parse(localStorage.getItem(IGN_KEY)||'{}');}catch(e){return {};} };
 const logs=()=>{ try{return JSON.parse(localStorage.getItem(LOG_KEY)||'{}');}catch(e){return {};} };
@@ -174,11 +206,12 @@ function salvaLog(o){ try{localStorage.setItem(LOG_KEY,JSON.stringify(o));}catch
 async function carregar(){
   try{
     [TX,CAD,RECS]=await Promise.all([
-      sbGet('transactions','select=id,payee,payee_display,date&order=id.asc'),
+      sbGet('transactions',SEL_TX),
       sbGet('payees','select=*&order=id.asc'),
       sbGet('recorrentes','select=id,name&order=id.asc')]);
     montaGrupos(); render();
   }catch(e){ document.getElementById('lista').innerHTML='<div class="empty">✕ '+esc(e.message)+'</div>'; }
+  await rgCarregar();
 }
 
 function montaGrupos(){
@@ -287,6 +320,17 @@ async function unificar(i){
       const rd=await fetch(`${SB}/rest/v1/payees?id=in.(${cads.map(p=>p.id).join(',')})`,{method:'DELETE',headers:Object.assign({},SBH,{'Prefer':'return=minimal'})});
       if(!rd.ok) throw new Error(await rd.text());
     }
+    // regra de subcategoria vai junto: se o nome que fica nao tem regra e
+    // uma das grafias que sai tem, a regra passa para o nome que fica.
+    const kAlvo=JRRegras.chave(alvo);
+    if(!RG.some(x=>x.chave===kAlvo)){
+      const mv=RG.find(x=>[...de].some(n=>JRRegras.chave(n)===x.chave));
+      if(mv){
+        log.regra={id:mv.id, fornecedor:mv.fornecedor, chave:mv.chave};
+        salvaLog(Object.assign(logs(),{[g.k]:log}));
+        await sbUpd('regras_fornecedor', mv.id, {fornecedor:alvo, chave:kAlvo, atualizado_em:new Date().toISOString()});
+      }
+    }
     try{ sessionStorage.removeItem('jr_forn_v1'); }catch(e){}
     toast('✓ Unificado como “'+alvo+'”');
   }catch(e){
@@ -295,13 +339,181 @@ async function unificar(i){
   await carregarSemPerderLog();
 }
 
+// ============================================================
+// REGRAS DE SUBCATEGORIA (tabela regras_fornecedor, regras.js)
+// ============================================================
+function catRot(cat){ const r=CATS.find(c=>c.categoria===cat && !c.subcategoria); return r?(r.rotulo||cat):cat; }
+function subRot(cat,sub){ if(!sub) return '—'; const r=CATS.find(c=>c.categoria===cat && c.subcategoria===sub); return r?(r.rotulo||sub):sub+' (?)'; }
+function subAtiva(cat,sub){ return !sub || CATS.some(c=>c.categoria===cat && c.subcategoria===sub && c.ativo!==false); }
+
+async function rgCarregar(){
+  const el=document.getElementById('rgLista');
+  try{
+    const [rg,cats]=await Promise.all([
+      sbGet('regras_fornecedor','select=*&order=fornecedor.asc'),
+      sbGet('categorias','select=categoria,subcategoria,rotulo,tipo,ativo,ordem&limit=2000')]);
+    // categorias com zero linhas e falha (RLS que nao cobre o papel devolve [] sem erro)
+    if(!cats.length) throw new Error('a tabela de categorias voltou vazia');
+    RG=rg; CATS=cats;
+    rgMontaCats();
+    document.getElementById('rgNomes').innerHTML=GRUPOS_NOMES().map(n=>'<option value="'+esc(n)+'">').join('');
+    rgRender();
+  }catch(e){ el.innerHTML='<span style="color:var(--red)">✕ Não consegui ler as regras: '+esc(e.message)+'</span>'; }
+}
+// nomes do historico, o mais usado de cada grafia
+function GRUPOS_NOMES(){
+  const c={}; TX.forEach(t=>{ if(!t.payee) return; const n=semParcela(t.payee); c[n]=(c[n]||0)+1; });
+  return Object.keys(c).sort((a,b)=>c[b]-c[a]).slice(0,1500);
+}
+function rgMontaCats(){
+  const raiz=CATS.filter(c=>!c.subcategoria && c.ativo!==false).sort((a,b)=>(a.ordem||0)-(b.ordem||0)||String(a.rotulo).localeCompare(String(b.rotulo)));
+  const op=t=>raiz.filter(c=>c.tipo===t).map(c=>'<option value="'+esc(c.categoria)+'">'+esc(c.rotulo||c.categoria)+'</option>').join('');
+  document.getElementById('rgCat').innerHTML='<option value="">Selecionar...</option><optgroup label="Despesas">'+op('expense')+'</optgroup><optgroup label="Receitas">'+op('income')+'</optgroup>';
+}
+function rgFillSub(sel){
+  const cat=document.getElementById('rgCat').value;
+  const subs=CATS.filter(c=>c.categoria===cat && c.subcategoria && c.ativo!==false).sort((a,b)=>(a.ordem||0)-(b.ordem||0)||String(a.rotulo).localeCompare(String(b.rotulo)));
+  const s=document.getElementById('rgSub');
+  s.innerHTML='<option value="">—</option>'+subs.map(x=>'<option value="'+esc(x.subcategoria)+'">'+esc(x.rotulo||x.subcategoria)+'</option>').join('');
+  if(sel!==undefined) s.value=sel;
+}
+// mostra como esse fornecedor ja foi classificado no historico
+function rgDica(){
+  const v=document.getElementById('rgNome').value, k=JRRegras.chave(v), el=document.getElementById('rgDica');
+  if(!k){ el.textContent=''; return; }
+  const ex=RG.find(x=>x.chave===k && x.id!==rgEditId);
+  const comb={}; let n=0;
+  TX.forEach(t=>{ if(t.payee && JRRegras.chave(t.payee)===k && t.category!=='transferencia'){ n++; const c=t.category+'|'+(t.subcategory||''); comb[c]=(comb[c]||0)+1; } });
+  let txt = n ? 'No histórico: '+Object.entries(comb).sort((a,b)=>b[1]-a[1]).slice(0,3).map(([c,q])=>{const [ca,su]=c.split('|'); return catRot(ca)+' / '+subRot(ca,su)+' ('+q+')';}).join(' · ')
+              : 'Fornecedor sem lançamentos no histórico com esse nome.';
+  if(ex) txt='⚠ Já existe regra para “'+ex.fornecedor+'”. Salvar substitui. '+txt;
+  el.textContent=txt;
+}
+function rgAba(a){
+  rgAbaAtual=a;
+  document.getElementById('tbAtivas').classList.toggle('on',a==='ativas');
+  document.getElementById('tbSug').classList.toggle('on',a==='sug');
+  rgRender();
+}
+// Sugestoes: >=3 lancamentos, >=90% numa mesma categoria+subcategoria
+// (com subcategoria), usado desde 2025, sem regra ainda.
+function rgSugestoes(){
+  const G={};
+  TX.forEach(t=>{
+    if(!t.payee || t.category==='transferencia' || !t.category) return;
+    const k=JRRegras.chave(t.payee); if(!k) return;
+    const g=G[k]||(G[k]={k,n:0,ult:'',nomes:{},comb:{}});
+    g.n++; if(t.date>g.ult) g.ult=t.date;
+    const nm=semParcela(t.payee); g.nomes[nm]=(g.nomes[nm]||0)+1;
+    const c=t.category+'|'+(t.subcategory||''); g.comb[c]=(g.comb[c]||0)+1;
+  });
+  const tem=new Set(RG.map(x=>x.chave));
+  return Object.values(G).map(g=>{
+    const [c,q]=Object.entries(g.comb).sort((a,b)=>b[1]-a[1])[0];
+    const [cat,sub]=c.split('|');
+    const nome=Object.entries(g.nomes).sort((a,b)=>b[1]-a[1])[0][0];
+    return {k:g.k,nome,n:g.n,q,cat,sub,ult:g.ult};
+  }).filter(s=>s.n>=3 && s.q/s.n>=0.9 && s.sub && s.ult>='2025-01-01' && !tem.has(s.k) && subAtiva(s.cat,s.sub))
+    .sort((a,b)=>b.n-a.n);
+}
+function rgRender(){
+  const el=document.getElementById('rgLista');
+  const sug=rgSugestoes();
+  document.getElementById('tbAtivas').textContent='Minhas regras ('+RG.length+')';
+  document.getElementById('tbSug').textContent='Sugestões ('+sug.length+')';
+  if(rgAbaAtual==='ativas'){
+    if(!RG.length){ el.innerHTML='<div class="empty">Nenhuma regra ainda. Crie acima ou veja as Sugestões.</div>'; return; }
+    el.innerHTML=RG.map(x=>'<div class="rg'+(x.ativo?'':' off')+'"><span class="nm">'+esc(x.fornecedor)+'</span>'
+      +'<span class="cs">'+esc(catRot(x.categoria))+' / '+esc(subRot(x.categoria,x.subcategoria))+(subAtiva(x.categoria,x.subcategoria)?'':' ⚠ inativa')+'</span>'
+      +'<button class="b2" onclick="rgEditar('+x.id+')">Editar</button>'
+      +'<button class="b2" onclick="rgLiga('+x.id+','+(!x.ativo)+')">'+(x.ativo?'Desligar':'Ligar')+'</button>'
+      +'<button class="b2" onclick="rgApaga('+x.id+')">Apagar</button></div>').join('');
+    return;
+  }
+  if(!sug.length){ el.innerHTML='<div class="empty">Nenhuma sugestão nova.</div>'; return; }
+  el.innerHTML='<div class="nota" style="margin-bottom:8px">Fornecedores usados desde 2025 com pelo menos 3 lançamentos e 90% ou mais numa mesma subcategoria. Toque em Ligar nos que quiser.</div>'
+    +'<button class="b2" style="margin-bottom:8px" onclick="rgLigaTodas()">Ligar todas as '+sug.length+'</button>'
+    +sug.map((x,i)=>'<div class="rg"><span class="nm">'+esc(x.nome)+'</span>'
+      +'<span class="cs">'+esc(catRot(x.cat))+' / '+esc(subRot(x.cat,x.sub))+' · '+x.q+' de '+x.n+'</span>'
+      +'<button class="b1" onclick="rgLigaSug('+i+')">Ligar</button></div>').join('');
+}
+function rgEditar(id){
+  const x=RG.find(r=>r.id===id); if(!x) return;
+  rgEditId=id;
+  document.getElementById('rgNome').value=x.fornecedor;
+  document.getElementById('rgCat').value=x.categoria; rgFillSub(x.subcategoria||'');
+  document.getElementById('rgSalvar').textContent='Salvar alteração';
+  rgDica();
+  document.getElementById('cardRegras').scrollIntoView({behavior:'smooth'});
+}
+function rgLimpa(){
+  rgEditId=null;
+  ['rgNome'].forEach(id=>document.getElementById(id).value='');
+  document.getElementById('rgCat').value=''; rgFillSub();
+  document.getElementById('rgDica').textContent='';
+  document.getElementById('rgSalvar').textContent='Salvar regra';
+}
+async function rgGrava(nome, cat, sub, origem){
+  const k=JRRegras.chave(nome);
+  const agora=new Date().toISOString();
+  const ex=RG.find(x=>x.chave===k) || (rgEditId && RG.find(x=>x.id===rgEditId));
+  const corpo={fornecedor:nome, chave:k, categoria:cat, subcategoria:sub||null, ativo:true, atualizado_em:agora};
+  if(!ex) corpo.origem=origem||'manual';
+  if(ex) await sbUpd('regras_fornecedor', ex.id, corpo);
+  else await sbIns('regras_fornecedor', [corpo]);
+}
+async function rgSalvar(){
+  const nome=semParcela(document.getElementById('rgNome').value.trim());
+  const cat=document.getElementById('rgCat').value, sub=document.getElementById('rgSub').value;
+  if(!nome || !JRRegras.chave(nome)){ toast('⚠ Escreva o fornecedor','var(--yellow)'); return; }
+  if(!cat){ toast('⚠ Escolha a categoria','var(--yellow)'); return; }
+  // editando e trocando o nome para um que ja tem outra regra: apaga a antiga
+  const k=JRRegras.chave(nome), outra=RG.find(x=>x.chave===k && x.id!==rgEditId);
+  try{
+    if(rgEditId && outra){ await sbDel('regras_fornecedor', outra.id); RG=RG.filter(x=>x.id!==outra.id); }
+    await rgGrava(nome, cat, sub);
+    toast('✓ Regra salva: '+nome);
+    rgLimpa(); await rgRecarrega();
+  }catch(e){ toast('✕ '+e.message,'var(--red)','white'); }
+}
+async function rgLiga(id, ativo){
+  try{ await sbUpd('regras_fornecedor', id, {ativo, atualizado_em:new Date().toISOString()}); await rgRecarrega(); }
+  catch(e){ toast('✕ '+e.message,'var(--red)','white'); }
+}
+async function rgApaga(id){
+  const x=RG.find(r=>r.id===id); if(!x) return;
+  if(!confirm('Apagar a regra de “'+x.fornecedor+'”?\n\nNenhum lançamento muda. Só deixa de pré-preencher os próximos.')) return;
+  try{ await sbDel('regras_fornecedor', id); await rgRecarrega(); }
+  catch(e){ toast('✕ '+e.message,'var(--red)','white'); }
+}
+async function rgLigaSug(i){
+  const x=rgSugestoes()[i]; if(!x) return;
+  try{ rgEditId=null; await rgGrava(x.nome, x.cat, x.sub, 'sugerida'); toast('✓ Regra ligada: '+x.nome); await rgRecarrega(); }
+  catch(e){ toast('✕ '+e.message,'var(--red)','white'); }
+}
+async function rgLigaTodas(){
+  const sug=rgSugestoes(); if(!sug.length) return;
+  if(!confirm('Ligar as '+sug.length+' regras sugeridas?\n\nSó vale para lançamentos novos. O histórico não muda, e cada regra pode ser desligada depois.')) return;
+  const agora=new Date().toISOString();
+  try{
+    const corpo=sug.map(x=>({fornecedor:x.nome, chave:x.k, categoria:x.cat, subcategoria:x.sub, ativo:true, origem:'sugerida', atualizado_em:agora}));
+    for(let p=0;p<corpo.length;p+=100) await sbIns('regras_fornecedor', corpo.slice(p,p+100));
+    toast('✓ '+sug.length+' regras ligadas'); rgAba('ativas'); await rgRecarrega();
+  }catch(e){ toast('✕ '+e.message,'var(--red)','white'); await rgRecarrega(); }
+}
+async function rgRecarrega(){
+  RG=await sbGet('regras_fornecedor','select=*&order=fornecedor.asc');
+  rgRender();
+}
+
 async function carregarSemPerderLog(){
   [TX,CAD,RECS]=await Promise.all([
-    sbGet('transactions','select=id,payee,payee_display,date&order=id.asc'),
+    sbGet('transactions',SEL_TX),
     sbGet('payees','select=*&order=id.asc'),
     sbGet('recorrentes','select=id,name&order=id.asc')]);
   montaGrupos();
   render();
+  try{ await rgRecarrega(); }catch(e){ console.warn('regras:',e); }
 }
 
 async function desfazer(i){
@@ -317,6 +529,7 @@ async function desfazer(i){
       if(!ri.ok) throw new Error(await ri.text());
     }
     if(log.criado){ await fetch(`${SB}/rest/v1/payees?id=eq.${encodeURIComponent(log.criado)}`,{method:'DELETE',headers:Object.assign({},SBH,{'Prefer':'return=minimal'})}); }
+    if(log.regra){ await sbUpd('regras_fornecedor', log.regra.id, {fornecedor:log.regra.fornecedor, chave:log.regra.chave, atualizado_em:new Date().toISOString()}); }
     delete LG[g.k]; salvaLog(LG);
     try{ sessionStorage.removeItem('jr_forn_v1'); }catch(e){}
     toast('↶ Desfeito');

@@ -2,6 +2,7 @@
 <html lang="pt-BR">
 <head>
 <script src="auth.js"></script>
+<script src="regras.js"></script>
 <script>
 // Ao ABRIR o app numa nova sessao, comeca sempre pela tela de inicio.
 (function(){
@@ -158,9 +159,10 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
     <div class="modal-title">Lançar no app</div>
     <div class="nota" id="lcSub" style="margin-bottom:14px"></div>
     <div class="fg"><label class="fl">Fornecedor</label>
-      <input type="text" class="fi" id="lcDesc" list="lcPayees" autocomplete="off" oninput="lcDica()">
+      <input type="text" class="fi" id="lcDesc" list="lcPayees" autocomplete="off" oninput="lcDica()" onchange="lcAplicaRegra()">
       <datalist id="lcPayees"></datalist>
       <div class="nota" id="lcPayHint" style="margin-top:5px"></div>
+      <div class="nota" id="lcRegra" style="margin-top:3px;display:none"></div>
     </div>
     <div class="fr">
       <div><label class="fl">Data</label><input type="date" class="fi" id="lcData"></div>
@@ -217,7 +219,7 @@ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6
 const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json','Prefer':'return=representation'};
-const APP_VERSION='v2026.11.15-a';
+const APP_VERSION='v2026.12.13-a';
 
 // mesmo sbGet paginado das outras telas (teto de 1000 linhas da API)
 async function sbGet(t, q='') {
@@ -1359,6 +1361,7 @@ function abrirLancar(i){
   document.getElementById('lcCat').value = '';
   lcFillSub();
   lcDica();
+  lcAplicaRegra();
   document.getElementById('mdLancar').classList.add('on');
 }
 
@@ -1416,6 +1419,33 @@ function lcDica(){
     : '<span style="color:var(--yellow)">fornecedor novo — será criado na base</span>';
 }
 
+// Regra de subcategoria por fornecedor (regras.js, v2026.12.13-a).
+// So pre-preenche o Lancar; a categoria precisa existir no menu deste
+// lado (despesa ou receita), senao a regra e ignorada com aviso.
+function lcAplicaRegra(){
+  const nt = document.getElementById('lcRegra');
+  const esconde = () => { if (nt) { nt.style.display = 'none'; nt.textContent = ''; } };
+  const r = window.JRRegras ? JRRegras.para(document.getElementById('lcDesc').value) : null;
+  if (!r) return esconde();
+  const c = document.getElementById('lcCat');
+  if (!Array.from(c.options).some(o => o.value === r.categoria && !o.disabled)) {
+    if (nt) { nt.style.display = 'block'; nt.style.color = 'var(--yellow)';
+      nt.textContent = '⚠ A regra deste fornecedor é de uma categoria do outro lado (despesa/receita). Não apliquei.'; }
+    return;
+  }
+  c.value = r.categoria;
+  lcFillSub();
+  const s = document.getElementById('lcSub2');
+  s.value = r.subcategoria || '';
+  const ok = !r.subcategoria || s.value === r.subcategoria;
+  if (nt) {
+    nt.style.display = 'block';
+    nt.style.color = ok ? 'var(--green)' : 'var(--yellow)';
+    const op = s.options[s.selectedIndex];
+    nt.textContent = ok ? JRRegras.rotulo(r, op && op.value ? op.textContent : '')
+      : '⚠ A subcategoria da regra está inativa. Escolha outra ou corrija a regra em Fornecedores.';
+  }
+}
 function lcFillSub(){
   const cat = document.getElementById('lcCat').value;
   const subs = CATS.filter(c => c.categoria === cat && c.subcategoria && c.ativo !== false);
@@ -1543,7 +1573,7 @@ document.addEventListener('DOMContentLoaded', function(){
   document.getElementById('cSaldoFim').addEventListener('change', function(){
     if (RES) { const { de, ate } = janela(); desenhar(de, ate); }
   });
-  JRAuth.protege(function(){ carregar(); });
+  JRAuth.protege(function(){ carregar(); if (window.JRRegras) JRRegras.carregar(); });
 });
 </script>
 </body>
