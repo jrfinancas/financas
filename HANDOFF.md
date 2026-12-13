@@ -2,6 +2,23 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-13 (tarde) — Duet: transferência entre contas
+
+**Feito** (commit 7256aa4; `lancamentos.html` v2026.12.13-e, `fluxo.html` v2026.12.13-a; aprovado pelo Roberto)
+- A transferência já existia (aba Normal ⇄, Conciliação, câmbio Wise). Ajustes: sem parcelas na transferência; origem igual ao destino é recusada; "Transferência" não entra mais em `payees`.
+- Histórico: pernas de transferência com tag ⇄; filtro Tipo ganhou "Transferências"; Despesas e Receitas excluem `category=transferencia`.
+- Pernas ligadas: `pernaDaTransferencia(t)` acha a outra perna por id±99999 (mesma data e valor, tipo oposto) ou pelo mesmo `group_id` com exatamente uma perna oposta em outra conta. Apagar pergunta se remove as duas ou só esta; editar valor/data pergunta se aplica na outra.
+- **Pernas soltas são de propósito**: o Roberto lançou transferências de uma perna só para fechar conciliação (sobretudo investimentos, com saldos já carregados). Conferido: nenhuma delas tem par pela regra acima, então nada automático mexe nelas. Não "consertar" pernas soltas.
+- Transferência recorrente: `recorrentes.type` aceita `transfer`, coluna nova `account_dest` (constraint `recorrentes_transfer_dest`: destino obrigatório e diferente da origem). Cartão não entra nem como origem nem como destino. Lançar grava as duas pernas (saída id=gid, entrada id=gid+99999), categoria `transferencia`, fora de receita, despesa e IR. Testado no banco com inserção desfeita; anon sem privilégio; RLS ligado.
+- Privacidade: `lancamentos.html` tinha, desde jul/2026, um retrato em HTML da lista de recorrentes com nomes e valores. Removido (a lista vem do banco). O histórico do git ainda guarda o retrato; reescrever o histórico é decisão do Roberto.
+
+**Para o Claude (chat) revisar** (`fluxo.html`, contexto dele)
+- `efeitoEv(e)`: transferência recorrente só muda o saldo projetado pela parte que entra ou sai de `opContas` (conta corrente → carteira não muda; conta corrente → investimento cai). A lista mostra "não muda o saldo".
+- Seguem abertos: `addMonths` com `setMonth`; trimestral e semestral não projetados; despesa recorrente em conta de investimento abate do total operacional.
+
+**Aberto**
+- Conciliação: escolher no modal Lançar entre transferência com duas pernas e ajuste de uma perna (já anotado na conversa de conciliação do chat).
+
 ## 2026-12-13 (tarde) — Duet: fornecedor criado pela Conciliação
 
 **Feito** (só dados, sem código; aprovado pelo Roberto)
