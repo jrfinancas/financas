@@ -2,6 +2,30 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-13 — Duet
+
+**Feito**
+- Regras de subcategoria por fornecedor. Uma regra diz que lançamento NOVO daquele fornecedor nasce com aquela categoria e subcategoria (ex.: academia, nutricionista). Ela só pré-preenche o formulário; o Roberto pode trocar antes de gravar.
+- Decisão do Roberto (13/dez): vale só para lançamentos novos. O histórico NÃO foi alterado, e nenhuma dedução de IR de ano anterior mudou.
+- Supabase: tabela `regras_fornecedor` (id, fornecedor, chave única, categoria, subcategoria, ativo, origem, criado_em, atualizado_em). Nasceu fechada: RLS ligado, policy `jr_authenticated`, `revoke all` de `anon`, grants só para `authenticated` e `service_role`. Conferido em `pg_tables`, `pg_policy` e `role_table_grants`; leitura com a chave anon devolve 401.
+- `regras.js` (novo): ÚNICA cópia do casamento (`JRRegras.chave`, `JRRegras.para`). Chave = nome sem "(n/m)", sem acento, sem pontuação e sem espaço, em minúsculas; igualdade exata, sem "parecido".
+- Onde aplica: `lancamentos.html` (aba Normal e recorrente nova; edição não), `emails.html` (sugestão da IA e pendentes do Claude), `conciliacao.html` (Lançar; ignora a regra se a categoria for do outro lado, despesa ou receita).
+- `fornecedores.html`: seção "Regras de subcategoria" (criar, editar, desligar, apagar) com aba Sugestões: fornecedor usado desde 2025, com 3 ou mais lançamentos e 90% ou mais numa mesma subcategoria ativa. Ao unificar, a regra da grafia que sai passa para o nome que fica, e o Desfazer devolve.
+
+**Arquivos**
+- `regras.js` v2026.12.13-a (novo)
+- `lancamentos.html`, `emails.html`, `conciliacao.html`, `fornecedores.html` v2026.12.13-a
+- Supabase: tabela `regras_fornecedor`
+
+**Aberto**
+- Nenhuma regra foi ligada: a escolha das sugestões é do Roberto, na tela Fornecedores.
+- `upsertPayee` em `lancamentos.html` usa merge-duplicates: sobrescreve a categoria do cadastro com o último uso e volta `use_count` para 1. Não mexi; a regra agora vence esse "último uso" quando existe.
+
+**Cuidado**
+- `conciliacao.html` é contexto do Claude: tocado só no campo `lcDesc` (onchange), na nota `lcRegra`, em `abrirLancar` (chama `lcAplicaRegra`), na função nova `lcAplicaRegra` e no `protege`. Vale a revisão.
+- `lancamentos.html` (de ninguém): `aplicaRegra` nova, ganchos no autocomplete de `nPay`/`recName`, em `fillNormal` e nas limpezas.
+- Regra nova de casamento ou de normalização vai em `regras.js`, nunca copiada para dentro das telas.
+
 ## 2026-12-12 — Duet
 
 **Feito**
