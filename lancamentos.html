@@ -933,7 +933,7 @@ document.addEventListener('focusout',function(e){
 // ============================================================
 const SB  = 'https://tggtktjblunlbsjbhlls.supabase.co';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRnZ3RrdGpibHVubGJzamJobGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyODM0MTksImV4cCI6MjA5MTg1OTQxOX0.POdSpd63K5WfCoLWn0LwqSm5SFRTOSEukLGRExCrP_o';
-const APP_VERSION = 'v2026.12.13-a';  // atualizar a cada publicação
+const APP_VERSION = 'v2026.12.13-b';  // atualizar a cada publicação
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 const PROXY = SB + '/functions/v1/analyze-receipt';
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
@@ -1342,7 +1342,15 @@ function montaSelectsCategoria(){
 // Então nem a tabela pode torná-lo dedutível. Ele continua visível no
 // quadro 'Retenções na fonte', que é onde serve para conferência.
 const NAO_DEDUZ_NUNCA = new Set(['impostos|ir_folha','impostos|ir__folha_',
-                                 'impostos|irrf','impostos|ir_retido']);
+                                 'impostos|irrf','impostos|ir_retido',
+                                 // 13º: tributação exclusiva, fora do ajuste anual
+                                 'impostos|ir_13','impostos|inss_13']);
+// 13º salário e seus descontos: Quadro 5 do informe (tributação exclusiva).
+// Linha 01 = 13º líquido (bruto menos INSS do 13º); linha 02 = IRRF do 13º.
+// Nada disso entra nos rendimentos tributáveis, na dedução de INSS nem no
+// IRRF do ajuste. Confirmado na IN RFB 2.060/2021 em 13/dez/2026.
+const EXCL_13 = {renda:'salario|13_salario', inss:'impostos|inss_13', irrf:'impostos|ir_13'};
+function chaveIR(t){ return t.category+'|'+String(t.subcategory||''); }
 // DESPESA: resolve só pela subcategoria. Medicamentos e nutricionista moram
 // em 'saude' e não são dedutíveis, então a categoria não serve de atalho.
 function dedutivelDespesa(cat, sub){
@@ -1433,8 +1441,14 @@ const CARDMAP = {
 };
 const ALABEL = {'santander-unique-visa':'Santander Unique Visa','santander-unique-master':'Santander Unique Master','santander-cc':'Santander CC','porto-visa':'Porto Visa Infinite','xp':'XP','daycoval':'Daycoval','wise':'Wise'};
 const INCOPTS = ['Salário Bruto','13° Salário','Bônus','Férias','Outras Entradas'];
-const DEDOPTS = ['IR Retido na Fonte','INSS','Plano de Saúde','Vale Transporte','Previdência Privada','Outros Descontos'];
-const DEDMAP  = {'IR Retido na Fonte':'impostos','INSS':'impostos','Plano de Saúde':'saude','Vale Transporte':'contas','Previdência Privada':'seguros','Outros Descontos':'outras-despesas'};
+const DEDOPTS = ['IR Retido na Fonte','INSS','IRRF 13°','INSS 13°','Adiantamento Salarial','Adiantamento 13°','Plano de Saúde','Vale Transporte','Previdência Privada','Outros Descontos'];
+// Adiantamento NÃO é desconto de verdade: é parte do bruto que já caiu na
+// conta antes (dia 15, ou a 1ª parcela do 13º em novembro) e já foi lançada
+// como receita. Gravar como despesa contava o mesmo dinheiro duas vezes —
+// foi o que aconteceu no holerite de out/26 (13/dez/2026). Agora ele abate a
+// linha de receita correspondente e não vira lançamento.
+const PS_ADIANT = {'Adiantamento Salarial':'Salário Bruto','Adiantamento 13°':'13° Salário'};
+const DEDMAP  = {'IR Retido na Fonte':'impostos','INSS':'impostos','IRRF 13°':'impostos','INSS 13°':'impostos','Plano de Saúde':'saude','Vale Transporte':'contas','Previdência Privada':'seguros','Outros Descontos':'outras-despesas'};
 const INCMAP  = {'Salário Bruto':'salario','13° Salário':'salario','Bônus':'bonus','Férias':'salario','Outras Entradas':'outras-entradas'};
 // Rótulo do holerite -> subcategoria oficial (mesmas chaves das outras abas)
 // Antes trocava acento por underline: 'Médicos' virava 'm_dicos'.
@@ -1451,6 +1465,9 @@ const SUBKEY = {
   'Salário Bruto':'salario_bruto', '13° Salário':'13_salario', 'Bônus':'bonus',
   'Férias':'salario_bruto', 'Outras Entradas':'outros_creditos',
   'IR Retido na Fonte':'ir_folha', 'INSS':'inss_folha',
+  // 13º é tributação exclusiva (Quadro 5 do informe): INSS e IRRF dele não
+  // entram na dedução nem no IRRF do ajuste anual. Subcategorias próprias.
+  'IRRF 13°':'ir_13', 'INSS 13°':'inss_13',
   'Plano de Saúde':'plano_saude', 'Vale Transporte':'transporte',
   'Previdência Privada':'previdencia_privada', 'Outros Descontos':'taxas'
 };
@@ -1554,7 +1571,11 @@ function fillSplit(d) {
 // Aqui casamos com a opcao mais proxima da lista para nao cair na primeira por engano.
 const PSMATCH = {
   inc: [[/13|decimo|d\u00e9cimo/i,'13\u00b0 Sal\u00e1rio'],[/bonus|b\u00f4nus|premia|plr|participa/i,'B\u00f4nus'],[/f\u00e9rias|ferias/i,'F\u00e9rias'],[/sal[a\u00e1]rio|vencimento|remunera/i,'Sal\u00e1rio Bruto']],
-  ded: [[/irrf|i\.r\.r\.f|imposto de renda|\bir\b/i,'IR Retido na Fonte'],[/inss|previd[e\u00ea]ncia social/i,'INSS'],
+  ded: [[/(irrf|i\.r\.r\.f|imposto de renda|\bir\b).*(13|d[e\u00e9]cimo)|(13|d[e\u00e9]cimo).*(irrf|i\.r\.r\.f|imposto de renda|\bir\b)/i,'IRRF 13\u00b0'],
+        [/(inss|previd[e\u00ea]ncia social).*(13|d[e\u00e9]cimo)|(13|d[e\u00e9]cimo).*(inss|previd[e\u00ea]ncia social)/i,'INSS 13\u00b0'],
+        [/(adiant|antecip|1[a\u00aa\u00ba]\.?\s*parc|primeira parc).*(13|d[e\u00e9]cimo)|(13|d[e\u00e9]cimo).*(adiant|antecip|1[a\u00aa\u00ba]\.?\s*parc|primeira parc)/i,'Adiantamento 13\u00b0'],
+        [/adiant|antecip/i,'Adiantamento Salarial'],
+        [/irrf|i\.r\.r\.f|imposto de renda|\bir\b/i,'IR Retido na Fonte'],[/inss|previd[e\u00ea]ncia social/i,'INSS'],
         [/sa[u\u00fa]de|unimed|amil|bradesco sa|plano m|odonto|dental|assist[e\u00ea]ncia m/i,'Plano de Sa\u00fade'],
         [/vale.?transp|vt\b|transporte/i,'Vale Transporte'],
         [/previd[e\u00ea]ncia privada|pgbl|vgbl|fundo de pens/i,'Previd\u00eancia Privada']]
@@ -1574,6 +1595,7 @@ function fillPayslip(d) {
   if(d.income){document.getElementById('pIncLines').innerHTML='';d.income.forEach(i=>{const a=norm(i.amount);if(a>0)addPSLine('inc',psLabel('inc',i.label),a,i.label);});}
   if(d.deductions){document.getElementById('pDedLines').innerHTML='';d.deductions.forEach(i=>{const a=norm(i.amount);if(a>0)addPSLine('ded',psLabel('ded',i.label),a,i.label);});}
   calcPS();
+  ajustaData13();
   // Avisar se o liquido lido no documento nao bate com a soma das linhas
   if(d.net){
     const liq=norm(d.net);
@@ -2145,6 +2167,7 @@ function addPSLine(t,label,val,orig) {
   div.innerHTML=`<div><select class="fs" style="font-size:13px">${opts}</select>${dica}</div>
   <div><div class="aw"><span class="ap" style="font-size:13px">R$</span><input type="text" inputmode="decimal" class="fi ${t==='inc'?'pos':'neg'}" style="padding-left:28px;font-size:15px" placeholder="0,00" value="${val?fmt(val):''}" oninput="calcPS()"></div></div>
   <div style="display:flex;align-items:flex-end"><button class="rmvbtn" onclick="this.closest('.psrow').remove();calcPS()">×</button></div>`;
+  if(orig) div.dataset.orig=String(orig).slice(0,60);
   cont.appendChild(div);if(val)calcPS();
 }
 
@@ -2160,6 +2183,23 @@ function onPMonth(){
   const mo=document.getElementById('pMonth').value;
   const dt=document.getElementById('pDate');
   if(mo&&dt) dt.value=lastBusinessDay(mo);
+  ajustaData13();
+}
+// Holerite só de 13º (2ª parcela): o pagamento é até o dia 20, não no fim
+// do mês. Sugere o dia útil até 20; o campo continua editável.
+function soDecimo(){
+  const sel=[...document.querySelectorAll('#pIncLines .psrow')].filter(r=>psNum(r.querySelector('input').value)>0).map(r=>r.querySelector('select').value);
+  return sel.length>0 && sel.every(l=>l==='13\u00b0 Sal\u00e1rio');
+}
+function ajustaData13(){
+  const mo=document.getElementById('pMonth').value, dt=document.getElementById('pDate'), h=document.getElementById('pDateHint');
+  if(!mo||!dt) return;
+  if(soDecimo()){
+    const [y,m]=mo.split('-').map(Number); const d=new Date(y,m-1,20);
+    while(d.getDay()===0||d.getDay()===6) d.setDate(d.getDate()-1);
+    dt.value=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+    if(h) h.textContent='13\u00ba: pago at\u00e9 o dia 20';
+  } else if(h) h.textContent='\u00faltimo dia \u00fatil do m\u00eas';
 }
 function psNum(v){ return Math.abs(vNum(String(v||''))||0); }
 function calcPS() {
@@ -2184,6 +2224,31 @@ function preencheEmpresa(forca){
   if(dl) dl.innerHTML=nomes.map(n=>'<option value="'+String(n).replace(/"/g,'&quot;')+'">').join('');
   if(forca || !el.value.trim()) el.value=nomes[0]||'';
 }
+// Monta os lançamentos do holerite. Função pura (sem DOM, sem banco) para
+// poder ser testada fora da tela. Entrada: linhas {lbl, amt, orig}.
+// Saída: {rows:[{tipo,lbl,amt,cat,sub,nota,orig}], adiant:[{lbl,amt,alvo}], erro}.
+function montaHolerite(inc, ded){
+  const ent = inc.filter(l=>l.amt>0).map(l=>({tipo:'income', lbl:l.lbl, amt:l.amt, orig:l.orig||'', nota:''}));
+  const adiant = [], des = [];
+  ded.filter(l=>l.amt>0).forEach(l=>{
+    if(PS_ADIANT[l.lbl]) adiant.push({lbl:l.lbl, amt:l.amt, alvo:PS_ADIANT[l.lbl], orig:l.orig||''});
+    else des.push({tipo:'expense', lbl:l.lbl, amt:l.amt, orig:l.orig||'', nota:''});
+  });
+  for(const a of adiant){
+    // Abate da MAIOR linha do tipo certo (Salário Bruto ou 13°).
+    const alvos = ent.filter(e=>e.lbl===a.alvo).sort((x,y)=>y.amt-x.amt);
+    if(!alvos.length || alvos[0].amt+0.005 < a.amt)
+      return {erro:`${a.lbl} de R$ ${fmt(a.amt)} sem linha de "${a.alvo}" que comporte o abatimento. Confira as linhas antes de salvar.`};
+    const e = alvos[0];
+    e.amt = Math.round((e.amt - a.amt)*100)/100;
+    e.nota = (e.nota?e.nota+'; ':'') + 'l\u00edquido de ' + (a.lbl==='Adiantamento 13\u00b0'?'1\u00aa parcela':'adiantamento') + ' de R$ ' + fmt(a.amt);
+  }
+  const rows = ent.filter(e=>e.amt>0).concat(des).map(r=>{
+    const cat = r.tipo==='income' ? (INCMAP[r.lbl]||'salario') : (DEDMAP[r.lbl]||'outras-despesas');
+    return Object.assign(r, {cat, sub: SUBKEY[r.lbl]||subKeyOf(r.lbl)});
+  });
+  return {rows, adiant};
+}
 async function savePayslip() {
   const mo=document.getElementById('pMonth').value;
   const ac=document.getElementById('pAcct').value;
@@ -2193,19 +2258,25 @@ async function savePayslip() {
   const escolhida=avisaParecido(emp);
   if(escolhida!==emp){ emp=escolhida; document.getElementById('pEmp').value=emp; }
   const date=document.getElementById('pDate').value||lastBusinessDay(mo);
-  const label='Holerite '+fmtMo(mo);
-  const gid=Date.now();let idx=0;const rows=[];
-  document.querySelectorAll('#pIncLines .psrow').forEach(row=>{
-    const lbl=row.querySelector('select').value;
-    const amt=psNum(row.querySelector('input').value);
-    if(amt>0) rows.push({id:gid+(idx++),type:'income',amount:amt,date,payee:emp,payee_display:emp,account:ac,category:INCMAP[lbl]||'salario',subcategory:SUBKEY[lbl]||subKeyOf(lbl),memo:label,is_deductible:marcaIR('income',INCMAP[lbl]||'salario',SUBKEY[lbl]||subKeyOf(lbl)),receipt_status:pB64?'attached':'pending',is_payslip:true,payslip_month:mo});
-  });
-  document.querySelectorAll('#pDedLines .psrow').forEach(row=>{
-    const lbl=row.querySelector('select').value;
-    const amt=psNum(row.querySelector('input').value);
-    if(amt>0) rows.push({id:gid+(idx++),type:'expense',amount:amt,date,payee:emp,payee_display:emp,account:ac,category:DEDMAP[lbl]||'outras-despesas',subcategory:SUBKEY[lbl]||subKeyOf(lbl),memo:label,is_deductible:marcaIR('expense',DEDMAP[lbl]||'outras-despesas',SUBKEY[lbl]||subKeyOf(lbl)),receipt_status:pB64?'attached':'pending',is_payslip:true,payslip_month:mo});
-  });
-  if(!rows.length){toast('⚠ Preencha pelo menos um valor','#fbbf24','#0d0f14');return;}
+  const linha=row=>({lbl:row.querySelector('select').value, amt:psNum(row.querySelector('input').value), orig:row.dataset.orig||''});
+  const inc=[...document.querySelectorAll('#pIncLines .psrow')].map(linha);
+  const ded=[...document.querySelectorAll('#pDedLines .psrow')].map(linha);
+  const m=montaHolerite(inc, ded);
+  if(m.erro){toast('⚠ '+m.erro,'#fbbf24','#0d0f14');return;}
+  if(!m.rows.length){toast('⚠ Preencha pelo menos um valor','#fbbf24','#0d0f14');return;}
+  // O adiantamento tem de estar no histórico como receita; senão, abater
+  // aqui deixaria a receita do mês menor que o bruto.
+  for(const a of m.adiant){
+    let achou=[];
+    try{ achou=await sbGet('transactions',`type=eq.income&category=eq.salario&amount=eq.${a.amt}&date=gte.${mo.slice(0,4)}-01-01&date=lte.${date}&select=id,date&limit=3`); }catch(e){}
+    if(!achou.length && !confirm(`Não achei o ${a.lbl.toLowerCase()} de R$ ${fmt(a.amt)} lançado como receita de salário neste ano.\n\nO holerite vai gravar a receita já líquida dele. Se ele ainda não foi lançado, lance-o antes.\n\nGravar assim mesmo?`)) return;
+  }
+  const label='Holerite '+(soDecimo()?'13º ':'')+fmtMo(mo);
+  const gid=Date.now();let idx=0;
+  const rows=m.rows.map(r=>({id:gid+(idx++),type:r.tipo,amount:r.amt,date,payee:emp,payee_display:emp,account:ac,
+    category:r.cat,subcategory:r.sub,
+    memo:label+(r.nota?' ('+r.nota+')':'')+(r.orig&&r.orig!==r.lbl?' · '+r.orig:''),
+    is_deductible:marcaIR(r.tipo,r.cat,r.sub),receipt_status:pB64?'attached':'pending',is_payslip:true,payslip_month:mo}));
   sync('busy');
   try { await sbIns('transactions',rows); sync('ok'); try{localStorage.setItem(PS_EMP_KEY,emp);}catch(e){} toast(`✓ Holerite de ${fmtMo(mo)} registrado!`,'var(--green)','#0d0f14'); clearPayslip(); }
   catch(e){ sync('err'); toast('✕ Erro: '+e.message,'var(--red)','white'); }
@@ -2377,8 +2448,12 @@ async function loadIR() {
     // destino; é o mesmo dinheiro mudando de lugar, e ficava inflando o
     // quadro de Rendimentos.
     const de=allTxs.filter(t=>t.type==='expense' && dedutivelDespesa(t.category,t.subcategory||''));
-    const di=allTxs.filter(t=>t.type==='income'  && rendimentoDeclaravel(t.category,t.subcategory||''));
-    const dnao=allTxs.filter(t=>t.type==='income' && !rendimentoDeclaravel(t.category,t.subcategory||''));
+    const di=allTxs.filter(t=>t.type==='income'  && chaveIR(t)!==EXCL_13.renda && rendimentoDeclaravel(t.category,t.subcategory||''));
+    const d13=allTxs.filter(t=>t.type==='income' && chaveIR(t)===EXCL_13.renda);
+    const i13=allTxs.filter(t=>t.type==='expense' && chaveIR(t)===EXCL_13.inss);
+    const r13=allTxs.filter(t=>t.type==='expense' && chaveIR(t)===EXCL_13.irrf);
+    const s13=a=>a.reduce((s,t)=>s+parseFloat(t.amount),0);
+    const dnao=allTxs.filter(t=>t.type==='income' && chaveIR(t)!==EXCL_13.renda && !rendimentoDeclaravel(t.category,t.subcategory||''));
     const txs=de.concat(di);
     // Só DESPESA pede comprovante de dedução. Faltava este t.type: a marca
     // de 'salario/salario_bruto' é "rendimento declarável", e sem o filtro o
@@ -2425,7 +2500,12 @@ async function loadIR() {
         <span style="font-weight:600;color:var(--yellow)">R$ ${fmt(tIrrf)}</span></div>` +
       (treemb>0?`<div class="ircrow"><span style="font-weight:600">Reembolsos <span style="font-size:10px;color:var(--muted)">(${dreemb.length}) · entradas em subcategoria que deduz; já abatidas da dedução</span></span>
         <span style="font-weight:600;color:var(--yellow)">−R$ ${fmt(treemb)}</span></div>
-      <div style="font-size:11px;color:var(--muted);padding:4px 0 0">Bruto R$ ${fmt(tbruto)} − reembolso R$ ${fmt(treemb)} = R$ ${fmt(te)}.</div>`:'') + `
+      <div style="font-size:11px;color:var(--muted);padding:4px 0 0">Bruto R$ ${fmt(tbruto)} − reembolso R$ ${fmt(treemb)} = R$ ${fmt(te)}.</div>`:'') +
+      (d13.length||i13.length||r13.length?`<div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin:14px 0 6px">13\u00ba sal\u00e1rio \u00b7 tributa\u00e7\u00e3o exclusiva (Quadro 5 do informe)</div>
+      <div class="ircrow" style="font-size:12px"><span>13\u00ba bruto <span style="font-size:10px;color:var(--muted)">(${d13.length})</span></span><span>R$ ${fmt(s13(d13))}</span></div>
+      <div class="ircrow" style="font-size:12px"><span>\u2212 INSS do 13\u00ba <span style="font-size:10px;color:var(--muted)">(${i13.length}) \u00b7 n\u00e3o entra no INSS do ano</span></span><span>R$ ${fmt(s13(i13))}</span></div>
+      <div class="ircrow"><span style="font-weight:600">Linha 01 \u00b7 13\u00ba l\u00edquido</span><span style="font-weight:600">R$ ${fmt(s13(d13)-s13(i13))}</span></div>
+      <div class="ircrow"><span style="font-weight:600">Linha 02 \u00b7 IRRF sobre o 13\u00ba <span style="font-size:10px;color:var(--muted)">(${r13.length})</span></span><span style="font-weight:600;color:var(--yellow)">R$ ${fmt(s13(r13))}</span></div>`:'') + `
       <div style="font-size:11px;color:var(--muted);padding:8px 0 0">Confira contra o informe de rendimentos de cada fonte pagadora.</div>`;
     document.getElementById('irPend').innerHTML=pend.length?pend.slice(0,20).map(t=>`<div class="irpitem"><div><div style="font-size:13px;font-weight:500">${t.payee}</div><div style="font-size:11px;color:var(--muted)">${fmtDate(t.date)} · ${CLABEL[t.category]||t.category}</div></div><div style="text-align:right"><div style="font-size:13px;font-weight:600;color:var(--red)">-R$ ${fmt(t.amount)}</div><button class="irbtn" onclick="markOK(${t.id})">Marcar OK</button> <button class="irbtn" style="background:rgba(248,113,113,.12);border-color:rgba(248,113,113,.3);color:var(--red)" onclick="naoDeduzir(${t.id})" title="Sem comprovante: tira da dedução sem mexer na categoria">Não deduzir</button></div></div>`).join(''):'<div class="empty" style="padding:16px"><div class="big">✅</div><div>Nenhum pendente!</div></div>';
     const bc={};de.forEach(t=>{if(!bc[t.category])bc[t.category]=0;bc[t.category]+=parseFloat(t.amount);});
@@ -2635,7 +2715,11 @@ async function exportIR() {
       ? dedutivelDespesa(t.category, t.subcategory||'')
       : rendimentoDeclaravel(t.category, t.subcategory||''));
   const rows=[['Data','Fornecedor','Categoria','Valor','Tipo','Comprovante','Observacao']];
-  txs.forEach(function(t){rows.push([t.date,t.payee_display||t.payee,CLABEL[t.category]||t.category,fmt(t.amount),t.type==='income'?'Receita':'Despesa',t.receipt_status==='attached'?'Sim':'Nao',t.memo||'']);});
+  // 13º e seus descontos vão marcados à parte: tributação exclusiva.
+  const e13=new Set([EXCL_13.renda,EXCL_13.inss,EXCL_13.irrf]);
+  const txs13=txs_all.filter(t=>e13.has(chaveIR(t)));
+  txs.filter(t=>!e13.has(chaveIR(t))).forEach(function(t){rows.push([t.date,t.payee_display||t.payee,CLABEL[t.category]||t.category,fmt(t.amount),t.type==='income'?'Receita':'Despesa',t.receipt_status==='attached'?'Sim':'Nao',t.memo||'']);});
+  txs13.forEach(function(t){rows.push([t.date,t.payee_display||t.payee,CLABEL[t.category]||t.category,fmt(t.amount),'13\u00ba (exclusiva) '+(t.type==='income'?'Receita':(t.subcategory==='ir_13'?'IRRF':'INSS')),t.receipt_status==='attached'?'Sim':'Nao',t.memo||'']);});
   var csv=rows.map(function(r){return r.map(function(v){return '"'+String(v||'').replace(/"/g,'""')+'"';}).join(',');}).join('\r\n');
   var blob=new Blob(['\uFEFF'+csv],{type:'text/csv;charset=utf-8'});
   var a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='IR_'+year+'.csv';a.click();
