@@ -422,7 +422,7 @@ function addDaysStr(dateStr, n){
   const d=new Date(dateStr+'T00:00:00');d.setDate(d.getDate()+n);
   return d.toISOString().slice(0,10);
 }
-const APP_VERSION='v2026.12.13-a';
+const APP_VERSION='v2026.12.13-b';
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 function fmt(v){return parseFloat(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});}
 function fatVal(t){const a=parseFloat(t.amount||0);return t.type==='income'?-a:a;}
@@ -797,17 +797,11 @@ async function confirmarPagamento(){
     }]);
     // NÃO reconcilia em massa: o que ficou sem tique pertence à próxima fatura.
     // Use o botão "Reconciliar Todos" se quiser marcar tudo de uma vez.
-    // B5: Update recorrente estimated value for this cartão
-    try {
-      const recs = await sbGet('recorrentes', `name=ilike.*${encodeURIComponent(ALABEL[curCartao]||curCartao)}*`);
-      if(recs.length > 0) {
-        await fetch(`${SB}/rest/v1/recorrentes?id=eq.${recs[0].id}`, {
-          method:'PATCH',
-          headers:{...SBH,'Prefer':'return=minimal'},
-          body: JSON.stringify({amount: valor, is_estimated: true})
-        });
-      }
-    } catch(e) { console.warn('B5 recorrente update failed:', e); }
+    // O antigo "B5" saiu em 13/dez/26: ao pagar, ele trocava o valor da
+    // primeira recorrente cujo NOME contivesse o nome do cartao pelo valor
+    // pago. O Fluxo de Caixa ja projeta a fatura somando os lancamentos do
+    // cartao no ciclo (desde 6/dez), e uma recorrente com o nome do cartao
+    // (um seguro, uma anuidade) teria o valor trocado pelo da fatura.
     closePag();
     toast(`✓ Pagamento de R$ ${fmt(valor)} registrado!`,'var(--green)','#0d0f14');
     loadFatura();

@@ -933,7 +933,7 @@ document.addEventListener('focusout',function(e){
 // ============================================================
 const SB  = 'https://tggtktjblunlbsjbhlls.supabase.co';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRnZ3RrdGpibHVubGJzamJobGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyODM0MTksImV4cCI6MjA5MTg1OTQxOX0.POdSpd63K5WfCoLWn0LwqSm5SFRTOSEukLGRExCrP_o';
-const APP_VERSION = 'v2026.12.13-b';  // atualizar a cada publicação
+const APP_VERSION = 'v2026.12.13-c';  // atualizar a cada publicação
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 const PROXY = SB + '/functions/v1/analyze-receipt';
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
@@ -1298,6 +1298,18 @@ async function carregaCatTab(){
     ativas.forEach(function(s){
       if(s.subcategoria) slug[s.categoria+'|'+s.rotulo] = s.subcategoria;
     });
+    // Slug QUEBRADO da versao antiga -> slug da tabela. A versao antiga trocava
+    // cada letra acentuada por '_' ('Condomínio' -> 'condom_nio', 'Água' ->
+    // '_gua'). Recorrentes cadastradas naquela epoca guardaram esse valor, o
+    // select nao o reconhece (aparece '—') e cada lancamento da recorrente
+    // copiava o slug errado de novo (B3).
+    const legado = {};
+    rows.forEach(function(s){
+      if(!s.subcategoria) return;
+      const k = s.categoria+'|'+String(s.rotulo).toLowerCase().replace(/[^a-z0-9]/g,'_');
+      if(k !== s.categoria+'|'+s.subcategoria) legado[k] = s.subcategoria;
+    });
+    SUB_LEGADO = legado;
     if(raiz.length){
       CLABEL = clab; SUBS = subs; INC = inc;
       if(ded.size) DED = ded;
@@ -1308,6 +1320,20 @@ async function carregaCatTab(){
   return CATTAB;
 }
 let SLUG_ROTULO = {};
+let SUB_LEGADO = {};
+// Subcategoria como a tabela conhece: a propria, ou a traducao do slug antigo.
+// Se nao reconhecer, devolve como veio (nao inventa).
+function subValida(cat, sub){
+  if(!sub) return sub||null;
+  if(CATTAB && CATTAB.porSub[cat+'|'+sub]) return sub;
+  return SUB_LEGADO[cat+'|'+sub] || sub;
+}
+function rotuloSub(cat, sub){
+  if(!sub) return '';
+  const v = subValida(cat, sub);
+  const r = CATTAB && CATTAB.porSub[cat+'|'+v];
+  return r ? r.rotulo : v;
+}
 function slugDaSub(cat, rotulo){
   return SLUG_ROTULO[cat+'|'+rotulo] || subKeyOf(rotulo);
 }
@@ -2765,7 +2791,7 @@ function montaSelectsConta(){
   // isso nao da para filtrar os lancamentos do Daycoval. Nos selects de
   // lancamento continua escondida, que ali o risco e lancar em conta morta.
   const encerradas = cs.filter(c => !viva(c));
-  ['nAcct','eAcct','sAcct','recAcct','pAcct','nAcctDest','histAcct'].forEach(function(id){
+  ['nAcct','eAcct','sAcct','recAcct','recSAcct','pAcct','nAcctDest','histAcct'].forEach(function(id){
     const el = document.getElementById(id); if (!el) return;
     const atual = el.value;
     const vazia = el.querySelector('option[value=""]');
@@ -2821,7 +2847,7 @@ function addRecSLine(pre) {
     if(pre?.subcategory) {
       setTimeout(()=>{
         const sub=document.getElementById('rslsub'+n);
-        if(sub) sub.value=pre.subcategory;
+        if(sub) sub.value=subValida(pre.category, pre.subcategory)||'';
       },10);
     }
   }
@@ -2925,6 +2951,14 @@ const FLAB={daily:'Diária',weekly:'Semanal',monthly:'Mensal',quarterly:'Trimest
 // sao o mesmo calculo com passo diferente — nao merecem quatro ramos.
 const FMESES={monthly:1,quarterly:3,semiannual:6,yearly:12};
 
+// Categoria e subcategoria que o cartao da recorrente mostra. No Dividido a
+// categoria fica nas linhas (r.category e nulo), e o cartao nao mostrava nada.
+function recCatTxt(r){
+  const um = (c,s)=> (CLABEL[c]||c||'') + (s ? ' › '+rotuloSub(c,s) : '');
+  if(r.launch_type==='split' && (r.split_lines||[]).length)
+    return r.split_lines.map(l=>um(l.category,l.subcategory)).filter(Boolean).join(' + ');
+  return r.category ? um(r.category, r.subcategory) : '';
+}
 function renderRecs() {
   document.getElementById('recCount').textContent=`(${recs.length})`;
   const alerts=recs.filter(r=>daysUntil(r.next_date)<=r.alert_days);
@@ -2950,7 +2984,7 @@ function renderRecs() {
     return `<div class="reccard ${sc}" style="${sc==='ended'?'opacity:0.5':''}">
       <div class="rechd">
         <div><div class="recname">${r.name}${estBadge}${skipBadge}</div>
-          <div class="recmeta"><span class="recbadge ${r.frequency}">${FLAB[r.frequency]||r.frequency}</span> ${r.account?'· '+(ALABEL[r.account]||r.account):''} ${r.category?'· '+(CLABEL[r.category]||r.category):''}${endBadge}</div>
+          <div class="recmeta"><span class="recbadge ${r.frequency}">${FLAB[r.frequency]||r.frequency}</span> ${r.account?'· '+(ALABEL[r.account]||r.account):''} ${recCatTxt(r)?'· '+recCatTxt(r):''}${endBadge}</div>
           <div class="recnext ${nc}">${sc==='ended'?'✓ Encerrada':''+nt}</div>
         </div>
         <div class="recamt ${pos?'pos':'neg'}">${pos?'+':'-'}R$ ${fmt(r.amount)}</div>
@@ -2991,9 +3025,9 @@ async function doLaunchRec(r) {
   if(r.launch_type==='split'&&r.split_lines){
     const _lines=r._realLines||r.split_lines;
     const _tot=_lines.reduce((s,l)=>s+(parseFloat(l.amount)||0),0);
-    _lines.forEach((l,i)=>rows.push({id:gid+i,group_id:gid,type:r.type,amount:l.amount,date,payee:r.name,payee_display:r.name,account:r.account,category:l.category,subcategory:l.subcategory||null,memo:l.desc||null,is_deductible:marcaIR(r.type, l.category, l.subcategory||''),receipt_status:'na',is_split:true,split_total:_tot,from_recorrente:true}));
+    _lines.forEach((l,i)=>rows.push({id:gid+i,group_id:gid,type:r.type,amount:l.amount,date,payee:r.name,payee_display:r.name,account:r.account,category:l.category,subcategory:subValida(l.category,l.subcategory),memo:l.desc||null,is_deductible:marcaIR(r.type, l.category, subValida(l.category,l.subcategory)||''),receipt_status:'na',is_split:true,split_total:_tot,from_recorrente:true}));
   } else {
-    rows.push({id:gid,type:r.type,amount:r._realAmt||r.amount,date,payee:r.name,account:r.account,category:r.category,subcategory:r.subcategory||null,memo:(r._realMemo!==undefined?(r._realMemo||null):(r.memo||null)),is_deductible:marcaIR(r.type, r.category||'', r.subcategory||''),receipt_status:DED.has(r.category||'')?'pending':'na',from_recorrente:true});
+    rows.push({id:gid,type:r.type,amount:r._realAmt||r.amount,date,payee:r.name,account:r.account,category:r.category,subcategory:subValida(r.category,r.subcategory),memo:(r._realMemo!==undefined?(r._realMemo||null):(r.memo||null)),is_deductible:marcaIR(r.type, r.category||'', subValida(r.category,r.subcategory)||''),receipt_status:DED.has(r.category||'')?'pending':'na',from_recorrente:true});
   }
   sync('busy');
   try {
@@ -3015,7 +3049,7 @@ function openRecLaunch(r){
   const dir=document.getElementById('rsmDirect');
   if(dir) dir.style.display = r.is_estimated ? 'none' : 'block';  // estimada exige conferencia
   document.getElementById('rsmLines').innerHTML=_rsmLines.map((l,i)=>`<div style="border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:10px">
-    <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px">${CLABEL[l.category]||l.category||'—'}${l.subcategory?' · '+l.subcategory:''}</div>
+    <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px">${CLABEL[l.category]||l.category||'—'}${l.subcategory?' · '+rotuloSub(l.category,l.subcategory):''}</div>
     <div style="display:flex;gap:10px">
       <div style="width:130px"><label class="fl" style="font-size:10px">Valor</label>
         <div class="aw"><span class="ap">R$</span><input type="text" inputmode="decimal" class="fi" id="rsm${i}" value="${fmt(l.amount)}" oninput="calcRecSplit()"></div></div>
@@ -3095,7 +3129,7 @@ function editRec(id) {
     document.getElementById('recAcct').value=r.account||'';
     document.getElementById('recCat').value=r.category||'';
     fillSub('recSub','recCat');
-    setTimeout(()=>document.getElementById('recSub').value=r.subcategory||'',50);
+    setTimeout(()=>document.getElementById('recSub').value=subValida(r.category, r.subcategory)||'',50);
   }
   document.getElementById('tab-recorrentes').querySelector('.card').scrollIntoView({behavior:'smooth'});
 }
