@@ -2,6 +2,22 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-13 (fim da tarde) — Duet: bugs do 13º e recorrentes no fluxo
+
+**Feito** (commit 697976e; `lancamentos.html` v2026.12.13-f, `fluxo.html` v2026.12.13-b; revisado pelo Claude do chat no ramo `jrfinancas-patch-1` e aprovado pelo Roberto)
+- `claude/13o-no-painel-de-ir.md`, bug 1: `savePayslip` valida o adiantamento pela subcategoria, não só pela categoria. 1ª parcela do 13º achada como `salario_bruto` com o mesmo valor: a tela avisa do efeito no IR e oferece passar para `13_salario` (PATCH com `is_deductible` recalculado e memo "subcategoria corrigida pelo app (1ª parcela do 13º)"). 13º com outro valor tem mensagem própria. Espelho: adiantamento salarial achado como `13_salario` avisa que já está lançado na subcategoria trocada, para não lançar de novo.
+- Bug 2: no painel de IR, a linha "13º bruto" mostra em quantas linhas o 13º está lançado. Com uma linha só, aviso condicional (13º em parcela única é legal): "Se a sua empresa paga em duas parcelas, confira se a outra não foi lançada como Salário Bruto."
+- `claude/fluxo-recorrentes.md`: mensal, trimestral, semestral e anual calculados a partir da data base (`somaMeses` + `PASSO_MES`), sem arrastar o deslocamento do dia 31; diário e semanal também a partir da base. `addMonths` e `addYears` removidas do `fluxo.html`. `efeitoEv`: transferência conta como saída quando `_opContas` não carregou ou veio vazia (RLS devolve lista vazia com HTTP 200), com aviso na linha.
+- Testes: 8 casos de aceitação do fluxo e 9 cenários da validação do 13º, com mocks, sem gravar no banco. Versões no ar conferidas por hash.
+
+**Para o Claude (chat) revisar**
+- Nada novo além do que ele já revisou no ramo; os quatro ajustes pedidos entraram como especificado.
+
+**Aberto**
+- Bug 3 (previdência privada do 13º): esperar o holerite real de dezembro, como a especificação pede.
+- `addMonths` com o mesmo defeito ainda existe em `financiamentos.html` e `investimentos.html`, definida e nunca chamada. Código morto, sem bug ativo: remover quando mexer nesses arquivos.
+- O ramo `jrfinancas-patch-1` ficou no GitHub; pode ser apagado.
+
 ## 2026-12-13 (tarde) — Duet: transferência entre contas
 
 **Feito** (commit 7256aa4; `lancamentos.html` v2026.12.13-e, `fluxo.html` v2026.12.13-a; aprovado pelo Roberto)
