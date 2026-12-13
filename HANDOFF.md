@@ -35,6 +35,8 @@ Mais recente em cima. Repositório público: nada de valores, contas, contratos 
 - O memo de cada lançamento do holerite guarda o nome original da linha no holerite quando ele difere do rótulo da tela.
 - Dado corrigido com aprovação do Roberto: holerite de out/2026 tinha o adiantamento gravado como despesa. A linha de despesa foi apagada e o bruto ficou líquido do adiantamento (cópia das linhas originais guardada fora do repositório).
 
+- Nome da empresa no holerite: a Edge Function `analyze-receipt` passou para v24 e, no tipo `payslip`, devolve `employer` (razão social do cabeçalho, sem CNPJ). A tela (`lancamentos v2026.12.13-d`) preenche o campo Empresa com ele; se só a grafia difere de um fornecedor existente (mesma `chaveNome`), usa o nome existente. Testado com holerite fictício. Os outros prompts da função não mudaram.
+
 **Para o Claude (chat) revisar**
 - Painel de IR e regra do IR são contexto do chat: conferir o bloco do 13º e atualizar `regra-do-ir.md` (13º em tributação exclusiva; a contagem de INSS no ano deixa de incluir o do 13º).
 - O prompt da Edge Function `analyze-receipt` ainda cita slugs antigos de categoria. Inofensivo: a tela ignora a categoria da IA e mapeia pelo rótulo (`PSMATCH`).

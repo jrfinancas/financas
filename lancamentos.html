@@ -933,7 +933,7 @@ document.addEventListener('focusout',function(e){
 // ============================================================
 const SB  = 'https://tggtktjblunlbsjbhlls.supabase.co';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRnZ3RrdGpibHVubGJzamJobGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyODM0MTksImV4cCI6MjA5MTg1OTQxOX0.POdSpd63K5WfCoLWn0LwqSm5SFRTOSEukLGRExCrP_o';
-const APP_VERSION = 'v2026.12.13-c';  // atualizar a cada publicação
+const APP_VERSION = 'v2026.12.13-d';  // atualizar a cada publicação
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 const PROXY = SB + '/functions/v1/analyze-receipt';
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
@@ -1615,8 +1615,15 @@ function psLabel(tipo, raw){
 
 function fillPayslip(d) {
   if(d.month){ document.getElementById('pMonth').value=d.month; onPMonth(); }
+  // A leitura devolve a razão social como está no holerite (desde a v24 da
+  // analyze-receipt). Se só a grafia difere de um fornecedor que já existe
+  // ('KAIZEN GAMING BRASIL LTDA' x 'Kaizen Gaming Brasil Ltda.'), usa o
+  // nome que já existe, para não perguntar a cada holerite.
   const emp=d.employer||d.company||d.empresa||d.payee;
-  if(emp) document.getElementById('pEmp').value=emp;
+  if(emp){
+    const k=chaveNome(emp), ex=(payees||[]).find(p=>chaveNome(p.name)===k);
+    document.getElementById('pEmp').value = ex ? ex.name : String(emp).trim();
+  }
   const norm=(v)=>Math.abs(parseFloat(v)||0);
   if(d.income){document.getElementById('pIncLines').innerHTML='';d.income.forEach(i=>{const a=norm(i.amount);if(a>0)addPSLine('inc',psLabel('inc',i.label),a,i.label);});}
   if(d.deductions){document.getElementById('pDedLines').innerHTML='';d.deductions.forEach(i=>{const a=norm(i.amount);if(a>0)addPSLine('ded',psLabel('ded',i.label),a,i.label);});}
