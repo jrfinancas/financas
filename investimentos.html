@@ -434,7 +434,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.06-a';
+const APP_VERSION='v2026.12.13-a';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -749,6 +749,17 @@ function render(){
 
 // ---------- Registro de aplicacao / aporte ----------
 let CONTAS=[];
+// Fornecedor da aplicacao = razao social do banco da conta de origem
+// (campo "banco" da conta). Ate 13/dez/26 entrava "Aplicação — <ativo>".
+const BANCO_RAZAO={'santander':'Banco Santander S.A.','porto':'Portoseg S.A.','xp':'Banco XP S.A.','daycoval':'Banco Daycoval S/A','wise':'Wise','caixa':'Caixa Econômica Federal'};
+function razaoBanco(contaId){
+  const c=(CONTAS||[]).find(x=>x.id===contaId)||{};
+  const b=(c.banco||'').trim();
+  if(b && BANCO_RAZAO[b.toLowerCase()]) return BANCO_RAZAO[b.toLowerCase()];
+  const id=String(contaId||'').toLowerCase();
+  for(const k in BANCO_RAZAO){ if(id.startsWith(k)) return BANCO_RAZAO[k]; }
+  return b || c.nome || contaId;
+}
 function toggleForm(){
   const b=document.getElementById('formBox'), t=document.getElementById('formTgl');
   const abrir=b.style.display==='none';
@@ -756,7 +767,7 @@ function toggleForm(){
   if(abrir){ document.getElementById('apData').value=TODAY; prepForm(); }
 }
 async function prepForm(){
-  if(!CONTAS.length){ try{ CONTAS=await sbGet('contas','select=id,nome,tipo&order=ordem.asc'); }catch(e){ CONTAS=[]; } }
+  if(!CONTAS.length){ try{ CONTAS=await sbGet('contas','select=id,nome,tipo,banco&order=ordem.asc'); }catch(e){ CONTAS=[]; } }
   const sc=document.getElementById('apConta');
   if(sc && !sc.options.length){
     sc.innerHTML='<option value="">(não lançar no caixa)</option>'+
@@ -836,9 +847,9 @@ async function salvarAplicacao(){
       const cNome=(CONTAS.find(c=>c.id===conta)||{}).nome||conta;
       await fetch(SB+'/rest/v1/transactions',{method:'POST',headers:SBH,body:JSON.stringify({
         id:gid,type:'expense',amount:valor,date:data,
-        payee:'Aplicação — '+nomeAtivo, payee_display:'Aplicação — '+nomeAtivo,
+        payee:razaoBanco(conta), payee_display:razaoBanco(conta),
         account:conta,category:'transferencia',subcategory:null,
-        memo:'Aplicação em '+nomeAtivo,is_deductible:false,receipt_status:'na',
+        memo:'Aplicação - '+nomeAtivo,is_deductible:false,receipt_status:'na',
         installments:1,installment_num:1,group_id:gid,from_recorrente:false,is_split:false
       })});
       toast('✓ Aplicação registrada e saída lançada em '+cNome,'var(--green)','#0d0f14');
@@ -957,8 +968,8 @@ async function pedeExcluirMov(id){
       achados=await sbGet('transactions','select=id,date,payee,amount,type,account&group_id=eq.'+marca[1]);
     }else if(m.conta_id){
       achados=await sbGet('transactions',
-        'select=id,date,payee,amount,type,account&date=eq.'+m.data+'&account=eq.'+encodeURIComponent(m.conta_id));
-      achados=achados.filter(t=>/^(Juros|Resgate|Aplicação) — |^IR(\/IOF)? sobre /.test(t.payee||''));
+        'select=id,date,payee,amount,type,account,memo&date=eq.'+m.data+'&account=eq.'+encodeURIComponent(m.conta_id));
+      achados=achados.filter(t=>/^(Juros|Resgate|Aplicação) — |^IR(\/IOF)? sobre /.test(t.payee||'') || /^Aplicação (- |em )/.test(t.memo||''));
     }
   }catch(e){ erro=e.message; }
 

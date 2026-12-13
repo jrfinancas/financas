@@ -127,7 +127,7 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
         <option value="daycoval">Daycoval</option>
       </select></div>
     </div>
-    <div class="fg"><label class="fl">Observação</label><input type="text" class="fi" id="pagMemo" placeholder="Ex: Pagamento fatura março/26"></div>
+    <div class="fg"><label class="fl">Observação</label><input type="text" class="fi" id="pagMemo" placeholder="Ex: Pagamento fatura Santander Unique Visa, ref. Mar/26"></div>
     <button class="bprimary" onclick="confirmarPagamento()">✓ Confirmar Pagamento</button>
     <button class="bsecondary" onclick="closePag()">Cancelar</button>
   </div>
@@ -422,7 +422,7 @@ function addDaysStr(dateStr, n){
   const d=new Date(dateStr+'T00:00:00');d.setDate(d.getDate()+n);
   return d.toISOString().slice(0,10);
 }
-const APP_VERSION='v2026.10.17-c';
+const APP_VERSION='v2026.12.13-a';
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 function fmt(v){return parseFloat(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});}
 function fatVal(t){const a=parseFloat(t.amount||0);return t.type==='income'?-a:a;}
@@ -430,6 +430,19 @@ function fmtDate(s){if(!s)return'';const[y,m,d]=s.split('-');return`${d}/${m}/${
 function fmtMo(ym){const[y,m]=ym.split('-');return['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'][parseInt(m)-1]+'/'+y.slice(2);}
 function toast(msg,bg,col){const t=document.getElementById('toast');t.textContent=msg;t.style.background=bg;t.style.color=col;t.classList.add('show');t.onclick=()=>t.classList.remove('show');clearTimeout(window._toastT);window._toastT=setTimeout(()=>t.classList.remove('show'),7000);}
 
+
+// Fornecedor do pagamento de fatura = razao social do banco emissor do
+// cartao (campo "banco" da conta). Ate 13/dez/26 entrava como
+// "Pagamento fatura <cartao>", e o banco nao aparecia como fornecedor.
+const BANCO_RAZAO={'santander':'Banco Santander S.A.','porto':'Portoseg S.A.','xp':'Banco XP S.A.','daycoval':'Banco Daycoval S/A','wise':'Wise'};
+function razaoBanco(contaId,lista){
+  const c=(lista||[]).find(x=>x.id===contaId)||{};
+  const b=(c.banco||'').trim();
+  if(b && BANCO_RAZAO[b.toLowerCase()]) return BANCO_RAZAO[b.toLowerCase()];
+  const id=String(contaId||'').toLowerCase();
+  for(const k in BANCO_RAZAO){ if(id.startsWith(k)) return BANCO_RAZAO[k]; }
+  return b || (ALABEL[contaId]||contaId);
+}
 let cartoes=[], curCartao=null;
 const now=new Date();
 let curAno=now.getFullYear(), curMes=now.getMonth()+1;
@@ -445,9 +458,9 @@ async function startApp(){
   } catch(e) {
     // Fallback to hardcoded cards
     cartoes=[
-      {id:'santander-unique-visa',nome:'Santander Unique Visa',cor:'#e31b23'},
-      {id:'santander-unique-master',nome:'Santander Unique Master',cor:'#e31b23'},
-      {id:'porto-visa',nome:'Porto Visa Infinite',cor:'#00a859'},
+      {id:'santander-unique-visa',nome:'Santander Unique Visa',cor:'#e31b23',banco:'Santander'},
+      {id:'santander-unique-master',nome:'Santander Unique Master',cor:'#e31b23',banco:'Santander'},
+      {id:'porto-visa',nome:'Porto Visa Infinite',cor:'#00a859',banco:'Porto'},
     ];
     document.getElementById('semCartao').style.display='none';
     renderCartaoTabs();
@@ -757,7 +770,7 @@ function openPagamento(){
   document.getElementById('pagValor').value=fmt(total);
   document.getElementById('pagData').value=new Date().toISOString().slice(0,10);
   const cartaoPag=cartoes.find(cc=>cc.id===curCartao);
-  document.getElementById('pagMemo').value='Pagamento fatura '+(cartaoPag?.nome||curCartao)+' '+fmtMo(ym);
+  document.getElementById('pagMemo').value='Pagamento fatura '+(cartaoPag?.nome||curCartao)+(ym?', ref. '+fmtMo(ym):'');
   // Populate conta options from loaded cartoes (non-credit accounts)
   const pagContaSel=document.getElementById('pagConta');
   pagContaSel.innerHTML=cartoes.filter(cc=>cc.tipo!=='cartao').map(cc=>`<option value="${cc.id}">${cc.nome}</option>`).join('')
@@ -776,7 +789,7 @@ async function confirmarPagamento(){
   try{
     await sbIns('transactions',[{
       id:Date.now(),type:'transfer',amount:valor,date:data,
-      payee:'Pagamento fatura '+(ALABEL[curCartao]||curCartao),
+      payee:razaoBanco(curCartao,cartoes), payee_display:razaoBanco(curCartao,cartoes),
       account:conta,category:'transferencia',
       memo:memo,is_deductible:false,receipt_status:'na',
       is_fatura_payment:true,
