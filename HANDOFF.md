@@ -2,6 +2,14 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-13 (tarde) — Duet: fornecedor criado pela Conciliação
+
+**Feito** (só dados, sem código; aprovado pelo Roberto)
+- 25 receitas de rendimento automático da conta corrente Santander (jun–nov/2026) estavam com o fornecedor "Remuneracao aplicacao automatica", que é a descrição do extrato. Passaram para "Banco Santander Brasil S.A.", grafia já usada no resto do histórico. Categoria e subcategoria não mudaram. O cadastro em `payees` foi renomeado para o mesmo nome. Lista de ids guardada fora do repositório para desfazer.
+
+**Para o Claude (chat) revisar** (`conciliacao.html`, contexto dele)
+- Em `abrirLancar`, `lcDesc` = `achaPayee(bl.desc) || bl.desc`: quando nenhum fornecedor parecido é achado, a descrição do extrato vira fornecedor novo. Sugestão a decidir: deixar o campo vazio e mostrar a descrição como dica, ou mapear descrições conhecidas do banco (tarifa, rendimento, IOF) para o nome do banco da conta. Não mexi.
+
 ## 2026-12-13 (tarde) — Duet: bugs B1–B5
 
 **Situação dos cinco bugs da lista**
