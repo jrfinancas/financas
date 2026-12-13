@@ -523,7 +523,7 @@ nav a.active, nav a:hover { background: var(--surface2); color: var(--accent); }
       <div class="fg"><label class="fl">Valor <span class="aibadge" id="nAmtBadge" style="display:none">IA</span></label>
         <div class="aw"><span class="ap">R$</span><input type="text" inputmode="decimal" class="fi neg" id="nAmt" placeholder="0,00" oninput="calcInst()"></div>
       </div>
-      <div class="fr">
+      <div class="fr" id="nInstRow">
         <div><label class="fl">Parcelas</label>
           <div style="display:flex;gap:6px;align-items:center">
             <select class="fs" id="nInst" onchange="onInstChange()" style="flex:1">
@@ -774,26 +774,34 @@ nav a.active, nav a:hover { background: var(--surface2); color: var(--accent); }
 
   <!-- ======== RECORRENTES ======== -->
   <div id="tab-recorrentes" style="display:none">
-    <div id="recAlert" style="display: block; margin-bottom: 12px;"><div style="background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);border-radius:10px;padding:12px 14px;font-size:13px;color:var(--yellow)">⚠ 5 recorrente(s) vencem em breve: Cintia Souza Bodemeier, Apple iTunes Store, Elizabeth Bilevicius, Terezinha, Claro S.A.</div></div>
+    <div id="recAlert" style="display:none;margin-bottom:12px"></div>
     <div class="card">
       <div class="card-title" id="recFormTitle">🔁 Nova Recorrente</div>
       <div class="ttype">
         <button class="tbtn on exp" onclick="setRecType('exp',this)">↑ Despesa</button>
         <button class="tbtn" onclick="setRecType('inc',this)">↓ Receita</button>
+        <button class="tbtn" onclick="setRecType('trf',this)">⇄ Transferência</button>
       </div>
       <div class="fg"><label class="fl">Descrição</label><input type="text" class="fi" id="recName" placeholder="Ex: Condomínio, Vacina do cachorro..."></div>
-      <div class="fg"><label class="fl">Tipo</label><select class="fs" id="recLType" onchange="toggleRecSplit()"><option value="simple">Simples</option><option value="split">Dividido</option></select></div>
+      <div class="fg" id="recLTypeRow"><label class="fl">Tipo</label><select class="fs" id="recLType" onchange="toggleRecSplit()"><option value="simple">Simples</option><option value="split">Dividido</option></select></div>
       <div id="recSimple">
         <div class="fr">
           <div><label class="fl">Valor</label><div class="aw"><span class="ap">R$</span><input type="text" inputmode="decimal" class="fi neg" id="recAmt" placeholder="0,00"></div></div>
-          <div><label class="fl">Conta</label><select class="fs" id="recAcct">
+          <div><label class="fl" id="recAcctLbl">Conta</label><select class="fs" id="recAcct">
             <option value="">Selecionar...</option>
             <optgroup label="Santander"><option value="santander-unique-visa">Santander Unique Visa</option><option value="santander-unique-master">Santander Unique Master</option><option value="santander-cc">Santander CC</option></optgroup>
             <optgroup label="Porto"><option value="porto-visa">Porto Visa Infinite</option></optgroup>
             <optgroup label="Outros"><option value="xp">XP</option><option value="daycoval">Daycoval</option><option value="wise">Wise</option><option value="carteira">Carteira (Dinheiro)</option></optgroup>
           </select></div>
         </div>
-        <div class="fr">
+        <div id="recDestRow" style="display:none">
+          <div class="fg"><label class="fl">Conta destino</label><select class="fs" id="recAcctDest"><option value="">Selecionar...</option></select></div>
+          <div style="font-size:11px;color:var(--muted);margin:-6px 0 10px;line-height:1.45">
+            Ao lançar, grava as <b>duas pernas</b>: saída na conta de origem e entrada na de destino, fora de receitas, despesas e IR.
+            Ex.: saque semanal da conta corrente para a Carteira.
+          </div>
+        </div>
+        <div class="fr" id="recCatRow">
           <div><label class="fl">Categoria</label><select class="fs" id="recCat" onchange="fillSub('recSub','recCat')">
             <option value="">Selecionar...</option>
             <optgroup label="Despesas"><option value="aluguel">Aluguel</option><option value="animais">Animais</option><option value="arranjos">Arranjos Dom.</option><option value="automovel">Automóvel</option><option value="contas">Contas</option><option value="despesas-trabalho">Desp. Trabalho</option><option value="doacoes">Doações</option><option value="educacao">Educação</option><option value="hobbies">Hobbies</option><option value="impostos">Impostos</option><option value="juros">Juros</option><option value="outras-despesas">Outras Desp.</option><option value="saude">Saúde</option><option value="seguros">Seguros</option><option value="taxas-bancarias">Taxas</option><option value="utilitarios">Utilitários</option><option value="vestuario">Vestuário</option><option value="viagens">Viagens</option></optgroup>
@@ -847,7 +855,7 @@ nav a.active, nav a:hover { background: var(--surface2); color: var(--accent); }
       <div id="histFilters" style="display:none;background:var(--surface2);border-radius:10px;padding:14px;margin-bottom:14px">
         <div class="fr" style="margin-bottom:10px">
           <div><label class="fl" style="font-size:10px">Buscar</label><input type="text" class="fi" id="histQ" placeholder="Fornecedor, memo..." oninput="resetHist()" style="font-size:13px"></div>
-          <div><label class="fl" style="font-size:10px">Tipo</label><select class="fs" id="histType" onchange="resetHist()" style="font-size:13px"><option value="">Todos</option><option value="expense">Despesas</option><option value="income">Receitas</option></select></div>
+          <div><label class="fl" style="font-size:10px">Tipo</label><select class="fs" id="histType" onchange="resetHist()" style="font-size:13px"><option value="">Todos</option><option value="expense">Despesas</option><option value="income">Receitas</option><option value="trf">Transferências</option></select></div>
         </div>
         <div class="fr" style="margin-bottom:10px">
           <div><label class="fl" style="font-size:10px">Data de</label><input type="date" class="fi" id="histFrom" onchange="resetHist()"></div>
@@ -933,7 +941,7 @@ document.addEventListener('focusout',function(e){
 // ============================================================
 const SB  = 'https://tggtktjblunlbsjbhlls.supabase.co';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRnZ3RrdGpibHVubGJzamJobGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyODM0MTksImV4cCI6MjA5MTg1OTQxOX0.POdSpd63K5WfCoLWn0LwqSm5SFRTOSEukLGRExCrP_o';
-const APP_VERSION = 'v2026.12.13-d';  // atualizar a cada publicação
+const APP_VERSION = 'v2026.12.13-e';  // atualizar a cada publicação
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 const PROXY = SB + '/functions/v1/analyze-receipt';
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
@@ -1860,7 +1868,7 @@ function setType(px, t, btn) {
     // Fields to disable/hide for transfers
     // nPayRow fica VISIVEL na transferencia: com perna unica, "Transferência"
     // em tudo nao distingue aplicacao de resgate no historico depois.
-    const trfHide = ['nCatRow','nSubRow','nRSRow','nSplitRow'];
+    const trfHide = ['nCatRow','nSubRow','nRSRow','nSplitRow','nInstRow','nInstPrev'];
     trfHide.forEach(function(id){
       const el = document.getElementById(id);
       if(el) el.style.display = t==='trf' ? 'none' : '';
@@ -1871,6 +1879,12 @@ function setType(px, t, btn) {
     if(t==='trf' && fxBx){fxBx.style.display='none';const c=document.getElementById('fxChk');if(c)c.checked=false;}
     if(fxHint) fxHint.style.display = t==='trf' ? 'block' : 'none';
     if(t==='trf') {
+      // Transferencia nao tem parcela: dinheiro mudando de conta e um
+      // movimento so. Antes o campo ficava visivel e 3x gravava tres saidas
+      // e tres entradas.
+      document.getElementById('nInst').value='1';
+      document.getElementById('nInstCustom').value='';
+      document.getElementById('nInstCustom').style.display='none';
       document.getElementById('nCat').value='transferencia';
       document.getElementById('nPay').value='Transferência';
       fillSub('nSub','nCat');
@@ -1983,7 +1997,7 @@ async function saveNormal() {
   const acct=document.getElementById('nAcct').value;
   const cat=document.getElementById('nCat').value;
   const sub=document.getElementById('nSub').value||null;
-  const inst=getInstCount();
+  const inst=nType==='trf'?1:getInstCount();
   // Transferencia aceita UMA ponta so. Com as duas, sao as duas pernas,
   // como sempre. Com so a origem, e uma SAIDA sem par; com so o destino,
   // uma ENTRADA sem par — aplicacao e resgate cujo outro lado ja esta no
@@ -2006,6 +2020,8 @@ async function saveNormal() {
     toast(nType==='trf'
       ? '⚠ Transferência precisa de conta de origem E de destino. Aplicação e resgate: registre em Investimentos.'
       : '⚠ Preencha: valor, data, fornecedor, conta e categoria','#fbbf24','#0d0f14');return;}
+  if(nType==='trf'&&destPre===acct){
+    toast('⚠ Conta de origem e de destino são a mesma','#fbbf24','#0d0f14');return;}
   // Nome parecido com fornecedor existente? Pergunta antes de criar outro.
   if(nType!=='trf'){
     const escolhido=avisaParecido(payee);
@@ -2039,8 +2055,12 @@ Continuar mesmo assim?`;
         fx:i===0&&pendFX?pendFX:null});
     }
     await sbIns('transactions',rows);
-    await upsertPayee(payee,cat,document.getElementById('nSub').value||null);
+    // "Transferência" nao e fornecedor: nao vai para o cadastro (payees).
+    if(nType!=='trf') await upsertPayee(payee,cat,document.getElementById('nSub').value||null);
     // Transfer: create matching income on destination account
+    // A perna de destino tem id = id da saida + 99999 (mesmo afastamento da
+    // Conciliacao). E por esse par que o Historico acha a outra perna ao
+    // apagar ou editar: ver pernaDaTransferencia().
     if(nType==='trf'){
       const destAcct=document.getElementById('nAcctDest')?.value;
       const srcOpts=document.getElementById('nAcct');
@@ -2329,7 +2349,9 @@ function clearPayslip() {
 // ============================================================
 // EDIT MODAL
 // ============================================================
+let _editTx=null;
 function openEdit(tx) {
+  _editTx=tx;
   document.getElementById('eTxId').value=tx.id;
   document.getElementById('eAmt').value=fmt(tx.amount);
   document.getElementById('eDate').value=tx.date;
@@ -2361,7 +2383,18 @@ async function saveEdit() {
       memo:document.getElementById('eMemo').value||null,
       receipt_status:eReceiptStatus,
       is_deductible:marcaIR(INC.has(eCat)?'income':'expense',eCat,eSub||'')});
-    sync('ok'); closeEdit(); toast('✓ Atualizado!','var(--green)','#0d0f14'); loadHist();
+    // Transferencia: valor e data mudam nas duas pernas, se ele quiser.
+    // Conta, fornecedor e categoria sao de cada perna e nao vao junto.
+    let msgPar='';
+    const orig=_editTx;
+    if(orig && String(orig.id)===String(id) && (Math.abs(parseFloat(orig.amount)-amt)>0.004 || orig.date!==date)){
+      const par=await pernaDaTransferencia(orig);
+      if(par && confirm(`Esta é uma perna de transferência. Aplicar o novo valor e a nova data também na outra perna, em ${nomeConta(par.account)}?`)){
+        await sbUpd('transactions',par.id,{amount:amt,date});
+        msgPar=' nas duas pernas';
+      }
+    }
+    sync('ok'); closeEdit(); toast('✓ Atualizado'+msgPar+'!','var(--green)','#0d0f14'); loadHist();
   } catch(e){ sync('err'); toast('✕ Erro: '+e.message,'var(--red)','white'); }
   btn.disabled=false;btn.textContent='✓ Salvar';
 }
@@ -2398,7 +2431,10 @@ async function loadHist() {
   try {
     let filters=[];
     if(q) filters.push(`or=(payee.ilike.*${encodeURIComponent(q)}*,memo.ilike.*${encodeURIComponent(q)}*)`);
-    if(type) filters.push(`type=eq.${type}`);
+    // Despesas e Receitas deixam de fora as pernas de transferencia (e o
+    // pagamento de fatura): e dinheiro mudando de conta, nao gasto nem ganho.
+    if(type==='trf') filters.push('category=eq.transferencia');
+    else if(type) filters.push(`type=eq.${type}`,'and=(or(category.is.null,category.neq.transferencia))');
     if(cat) filters.push(`category=eq.${cat}`);
     if(acct) filters.push(`account=eq.${acct}`);
     if(from) filters.push(`date=gte.${from}`);
@@ -2417,7 +2453,9 @@ async function loadHist() {
       const sumExp=sumData.filter(t=>t.type==='expense').reduce((s,t)=>s+parseFloat(t.amount),0);
       const sumInc=sumData.filter(t=>t.type==='income').reduce((s,t)=>s+parseFloat(t.amount),0);
       const sumEl=document.getElementById('histFilterSum');
-      if(sumEl) sumEl.textContent=`Despesas: -R$ ${fmt(sumExp)} · Receitas: +R$ ${fmt(sumInc)}`;
+      if(sumEl) sumEl.textContent = type==='trf'
+        ? `Saídas: -R$ ${fmt(sumExp)} · Entradas: +R$ ${fmt(sumInc)}`
+        : `Despesas: -R$ ${fmt(sumExp)} · Receitas: +R$ ${fmt(sumInc)}`;
     }
     const txs=await sbGet('transactions',params);
     if(histOff===0) cont.innerHTML='';
@@ -2425,17 +2463,18 @@ async function loadHist() {
     if(!txs.length&&histOff===0){cont.innerHTML='<div class="empty"><div class="big">📋</div><div>Nenhum lançamento</div></div>';return;}
     cont.insertAdjacentHTML('beforeend',txs.map(t=>{
       const pos=t.type==='income';
-      const tags=[CLABEL[t.category]||t.category,ALABEL[t.account]||t.account,t.is_split?'Split':'',t.is_payslip?'Holerite':'',t.installments>1?`${t.installment_num}/${t.installments}×`:''].filter(Boolean).join(' · ');
+      const ehTrf=ehPernaTrf(t);
+      const tags=[ehTrf?'⇄ Transferência':(CLABEL[t.category]||t.category),ALABEL[t.account]||t.account,t.is_split?'Split':'',t.is_payslip?'Holerite':'',t.installments>1?`${t.installment_num}/${t.installments}×`:''].filter(Boolean).join(' · ');
       const rp=t.is_deductible?(t.receipt_status==='attached'?'<span class="pill pill-g">✓ Comprovante</span>':t.receipt_status==='pending'?'<span class="pill pill-y">⏳ Aguardando</span>':''):'';
       const dp=t.is_deductible?'<span class="pill pill-p">IR</span> ':'';
       return `<div class="txitem">
-        <div class="txdot" style="background:${pos?'var(--green)':'var(--red)'}"></div>
+        <div class="txdot" style="background:${ehTrf?'var(--accent)':pos?'var(--green)':'var(--red)'}"></div>
         <div class="txbody"><div class="txpayee">${t.payee_display||t.payee}</div>
           <div class="txmeta">${fmtDate(t.date)} · ${tags}</div>
           ${t.memo?`<div class="txmeta">${t.memo}</div>`:''}
           <div style="margin-top:3px">${dp}${rp}</div>
         </div>
-        <div class="txamt ${pos?'pos':'neg'}">${pos?'+':'-'}R$ ${fmt(t.amount)}</div>
+        <div class="txamt ${ehTrf?'':pos?'pos':'neg'}" ${ehTrf?'style="color:var(--accent)"':''}>${pos?'+':'-'}R$ ${fmt(t.amount)}</div>
         <div class="txbtns">
           <button class="txbtn" onclick='openEdit(${JSON.stringify(t).replace(/'/g,"&#39;")})' title="Editar">✎</button>
           <button class="txbtn" onclick="delTx(${t.id})" title="Remover" style="color:var(--red)">×</button>
@@ -2448,8 +2487,49 @@ async function loadHist() {
 
 function loadMoreHist() { histOff+=histLim; loadHist(); }
 
+// ---- Pernas da transferencia ----
+// Perna de transferencia: categoria 'transferencia' e nao e pagamento de
+// fatura (esse e uma linha so, type 'transfer', tratado na tela Faturas).
+function ehPernaTrf(t){ return t && t.category==='transferencia' && !t.is_fatura_payment && t.type!=='transfer'; }
+// Acha a outra perna. Duas convencoes, ambas gravadas JUNTO com a saida:
+//  1) id da entrada = id da saida + 99999 (aba Transferencia, Conciliacao,
+//     recorrente de transferencia), mesma data e mesmo valor;
+//  2) mesmo group_id com exatamente uma linha 'transferencia' do outro tipo
+//     (Cambio Wise, que grava IOF e taxa no mesmo grupo).
+// Perna lancada sozinha de proposito (ajuste de conciliacao, aplicacao e
+// resgate) nao tem par em nenhuma das duas e devolve null: nada em cascata.
+async function pernaDaTransferencia(t){
+  if(!ehPernaTrf(t)) return null;
+  const outro = t.type==='expense' ? 'income' : 'expense';
+  const idPar = t.type==='expense' ? Number(t.id)+99999 : Number(t.id)-99999;
+  try{
+    const a = await sbGet('transactions',`id=eq.${idPar}&category=eq.transferencia&type=eq.${outro}&limit=1`);
+    const p = a[0];
+    if(p && p.date===t.date && Math.abs(parseFloat(p.amount)-parseFloat(t.amount))<0.005) return p;
+    if(t.group_id){
+      const g = await sbGet('transactions',`group_id=eq.${t.group_id}&category=eq.transferencia&type=eq.${outro}&id=neq.${t.id}&limit=3`);
+      if(g.length===1 && g[0].account!==t.account) return g[0];
+    }
+  }catch(e){ console.error('perna da transferência:',e); }
+  return null;
+}
+function nomeConta(id){ return ALABEL[id] || ((window.contasCache||[]).find(c=>c.id===id)||{}).nome || id || '—'; }
+
 async function delTx(id) {
-  if(!confirm('Remover este lançamento?')) return;
+  let t=null;
+  try{ t=(await sbGet('transactions',`id=eq.${id}&limit=1`))[0]||null; }catch(e){}
+  const par = await pernaDaTransferencia(t);
+  if(par){
+    const desc = `${par.type==='income'?'entrada':'saída'} de R$ ${fmt(par.amount)} em ${nomeConta(par.account)} (${fmtDate(par.date)})`;
+    if(confirm(`Esta é uma perna de transferência. A outra perna é a ${desc}.\n\nOK remove as duas. Cancelar deixa escolher outra opção.`)){
+      sync('busy');
+      try { await sbDel('transactions',t.id); await sbDel('transactions',par.id);
+            sync('ok'); histOff=0; loadHist(); toast('Transferência removida das duas contas','var(--red)','white'); }
+      catch(e){ sync('err'); toast('✕ Erro: '+e.message,'var(--red)','white'); }
+      return;
+    }
+    if(!confirm(`Remover só esta perna e deixar a ${desc}?`)) return;
+  } else if(!confirm('Remover este lançamento?')) return;
   sync('busy');
   try { await sbDel('transactions',id); sync('ok'); histOff=0; loadHist(); toast('Removido','var(--red)','white'); }
   catch(e){ sync('err'); toast('✕ Erro: '+e.message,'var(--red)','white'); }
@@ -2798,11 +2878,11 @@ function montaSelectsConta(){
   // isso nao da para filtrar os lancamentos do Daycoval. Nos selects de
   // lancamento continua escondida, que ali o risco e lancar em conta morta.
   const encerradas = cs.filter(c => !viva(c));
-  ['nAcct','eAcct','sAcct','recAcct','recSAcct','pAcct','nAcctDest','histAcct'].forEach(function(id){
+  ['nAcct','eAcct','sAcct','recAcct','recSAcct','pAcct','nAcctDest','histAcct','recAcctDest'].forEach(function(id){
     const el = document.getElementById(id); if (!el) return;
     const atual = el.value;
     const vazia = el.querySelector('option[value=""]');
-    el.innerHTML = (vazia ? vazia.outerHTML : '') + grupo('Contas', demais) + grupo('Cartões', cartoes) +
+    el.innerHTML = (vazia ? vazia.outerHTML : '') + grupo('Contas', demais) + (id==='recAcctDest' ? '' : grupo('Cartões', cartoes)) +
       (id === 'histAcct' ? grupo('Encerradas', encerradas) : '');
     // conta encerrada nao entra na lista, mas se o lancamento aberto for
     // de uma delas, devolve a opcao para nao trocar a conta sem querer
@@ -2823,10 +2903,17 @@ async function loadRecs() {
 
 function setRecType(t, btn) {
   recType=t;
-  document.querySelectorAll('#tab-recorrentes .ttype .tbtn').forEach(b=>b.classList.remove('on','exp','inc'));
-  btn.classList.add('on',t);
+  document.querySelectorAll('#tab-recorrentes .ttype .tbtn').forEach(b=>b.classList.remove('on','exp','inc','trf'));
+  btn.classList.add('on',t==='trf'?'inc':t);
   const a=document.getElementById('recAmt');
-  if(a) a.className='fi '+(t==='inc'?'pos':'neg');
+  if(a) a.className='fi '+(t==='inc'?'pos':t==='trf'?'':'neg');
+  // Transferencia recorrente: so Simples, sem categoria, com conta destino.
+  const trf=t==='trf';
+  const show=(id,on)=>{const e=document.getElementById(id); if(e) e.style.display=on?'':'none';};
+  show('recDestRow',trf); show('recCatRow',!trf); show('recLTypeRow',!trf);
+  const lbl=document.getElementById('recAcctLbl'); if(lbl) lbl.textContent=trf?'Conta de origem':'Conta';
+  if(trf){ document.getElementById('recLType').value='simple'; toggleRecSplit();
+           const h=document.getElementById('recRegraHint'); if(h){ h.style.display='none'; } }
 }
 
 function toggleRecSplit() {
@@ -2880,8 +2967,17 @@ async function saveRec() {
   if(endDate&&endDate<nd){toast('⚠ Data final deve ser após o vencimento','#fbbf24','#0d0f14');return;}
   if(!eid){ const escolhido=avisaParecido(name);
     if(escolhido!==name){ name=escolhido; document.getElementById('recName').value=name; } }
-  let rec={name,type:recType==='exp'?'expense':'income',frequency:freq,next_date:nd,alert_days:ad,end_date:endDate,is_estimated:estimated,memo:document.getElementById('recMemo').value||null,launch_type:lt};
-  if(lt==='split'){
+  let rec={name,type:recType==='trf'?'transfer':recType==='exp'?'expense':'income',frequency:freq,next_date:nd,alert_days:ad,end_date:endDate,is_estimated:estimated,memo:document.getElementById('recMemo').value||null,launch_type:lt};
+  if(recType==='trf'){
+    const amt=vNum(document.getElementById('recAmt').value);
+    const ac=document.getElementById('recAcct').value;
+    const dest=document.getElementById('recAcctDest').value;
+    if(!amt||!ac||!dest){toast('⚠ Preencha valor, conta de origem e conta destino','#fbbf24','#0d0f14');return;}
+    if(ac===dest){toast('⚠ Origem e destino são a mesma conta','#fbbf24','#0d0f14');return;}
+    const cart=new Set((window.contasCache||[]).filter(c=>c.tipo==='cartao').map(c=>c.id));
+    if(cart.has(ac)||cart.has(dest)){toast('⚠ Cartão não entra em transferência recorrente: pagamento de fatura é pela tela Faturas','#fbbf24','#0d0f14');return;}
+    rec={...rec,launch_type:'simple',amount:amt,account:ac,account_dest:dest,category:'transferencia',subcategory:null,split_lines:null};
+  } else if(lt==='split'){
     const tot=vNum(document.getElementById('recSTot').value);
     const ac=document.getElementById('recSAcct').value;
     const lines=[];
@@ -2901,6 +2997,8 @@ async function saveRec() {
     if(!amt||!ac||!cat){toast('⚠ Preencha valor, conta e categoria','#fbbf24','#0d0f14');return;}
     rec={...rec,amount:amt,account:ac,category:cat,subcategory:document.getElementById('recSub').value||null};
   }
+  // recorrente que deixou de ser transferencia nao guarda destino velho
+  if(recType!=='trf' && eid) rec.account_dest=null;
   sync('busy');
   try {
     if(eid){rec.id=parseInt(eid);await sbUpd('recorrentes',eid,rec);}
@@ -2927,6 +3025,7 @@ function toggleEstimated() {
 function clearRec() {
   ['recName','recAmt','recMemo','recSTot','recEndDate'].forEach(id=>document.getElementById(id).value='');
   document.getElementById('recAcct').value='';document.getElementById('recCat').value='';
+  { const d=document.getElementById('recAcctDest'); if(d) d.value=''; }
   document.getElementById('recSub').innerHTML='<option value="">—</option>';
   document.getElementById('recSAcct').value='';
   document.getElementById('recSLines').innerHTML='';recSN=0;
@@ -2961,6 +3060,7 @@ const FMESES={monthly:1,quarterly:3,semiannual:6,yearly:12};
 // Categoria e subcategoria que o cartao da recorrente mostra. No Dividido a
 // categoria fica nas linhas (r.category e nulo), e o cartao nao mostrava nada.
 function recCatTxt(r){
+  if(r.type==='transfer') return '⇄ Transferência';
   const um = (c,s)=> (CLABEL[c]||c||'') + (s ? ' › '+rotuloSub(c,s) : '');
   if(r.launch_type==='split' && (r.split_lines||[]).length)
     return r.split_lines.map(l=>um(l.category,l.subcategory)).filter(Boolean).join(' + ');
@@ -2981,7 +3081,7 @@ function renderRecs() {
     else if(days===0){sc='today';nc='today';nt='Vence hoje!';}
     else if(days<=r.alert_days){sc='soon';nc='soon';nt=`Vence em ${days} dia(s)`;}
     else nt=`Próximo: ${fmtDate(r.next_date)} (${days} dias)`;
-    const pos=r.type==='income';
+    const pos=r.type==='income', trf=r.type==='transfer';
     const endBadge=r.end_date?`<span style="font-size:10px;color:var(--muted);margin-left:6px">até ${fmtDate(r.end_date)}</span>`:'';
     const estBadge=r.is_estimated?`<span style="font-size:10px;padding:2px 6px;border-radius:8px;background:rgba(251,191,36,.12);color:var(--yellow);margin-left:4px">≈ estimado</span>`:'';
     const nSkips=(r.skip_history||[]).length;
@@ -2991,10 +3091,10 @@ function renderRecs() {
     return `<div class="reccard ${sc}" style="${sc==='ended'?'opacity:0.5':''}">
       <div class="rechd">
         <div><div class="recname">${r.name}${estBadge}${skipBadge}</div>
-          <div class="recmeta"><span class="recbadge ${r.frequency}">${FLAB[r.frequency]||r.frequency}</span> ${r.account?'· '+(ALABEL[r.account]||r.account):''} ${recCatTxt(r)?'· '+recCatTxt(r):''}${endBadge}</div>
+          <div class="recmeta"><span class="recbadge ${r.frequency}">${FLAB[r.frequency]||r.frequency}</span> ${trf?'· '+nomeConta(r.account)+' → '+nomeConta(r.account_dest):(r.account?'· '+(ALABEL[r.account]||r.account):'')} ${recCatTxt(r)?'· '+recCatTxt(r):''}${endBadge}</div>
           <div class="recnext ${nc}">${sc==='ended'?'✓ Encerrada':''+nt}</div>
         </div>
-        <div class="recamt ${pos?'pos':'neg'}">${pos?'+':'-'}R$ ${fmt(r.amount)}</div>
+        <div class="recamt ${trf?'':pos?'pos':'neg'}" ${trf?'style="color:var(--accent)"':''}>${trf?'⇄ ':pos?'+':'-'}R$ ${fmt(r.amount)}</div>
       </div>
       ${r.memo?`<div style="font-size:11px;color:var(--muted);margin-bottom:8px">${r.memo}</div>`:''}
       <div class="recacts">
@@ -3029,7 +3129,16 @@ async function launchRec(id) {
 
 async function doLaunchRec(r) {
   const date=r.next_date;const gid=Date.now();const rows=[];
-  if(r.launch_type==='split'&&r.split_lines){
+  if(r.type==='transfer'){
+    // As duas pernas, no mesmo molde da aba Transferencia: saida na origem
+    // com o nome da recorrente; entrada no destino com id + 99999.
+    if(!r.account_dest){ toast('⚠ Recorrente de transferência sem conta destino: edite antes de lançar','#fbbf24','#0d0f14'); return; }
+    const v=r._realAmt||r.amount, memo=(r._realMemo!==undefined?(r._realMemo||null):(r.memo||null));
+    const base={amount:v,date,category:'transferencia',subcategory:null,is_deductible:false,receipt_status:'na',installments:1,installment_num:1,from_recorrente:true};
+    const srcName=nomeConta(r.account);
+    rows.push({...base,id:gid,group_id:gid,type:'expense',account:r.account,payee:r.name,payee_display:r.name,memo});
+    rows.push({...base,id:gid+99999,group_id:gid+99999,type:'income',account:r.account_dest,payee:'Transferência de '+srcName,payee_display:'Transf. de '+srcName,memo});
+  } else if(r.launch_type==='split'&&r.split_lines){
     const _lines=r._realLines||r.split_lines;
     const _tot=_lines.reduce((s,l)=>s+(parseFloat(l.amount)||0),0);
     _lines.forEach((l,i)=>rows.push({id:gid+i,group_id:gid,type:r.type,amount:l.amount,date,payee:r.name,payee_display:r.name,account:r.account,category:l.category,subcategory:subValida(l.category,l.subcategory),memo:l.desc||null,is_deductible:marcaIR(r.type, l.category, subValida(l.category,l.subcategory)||''),receipt_status:'na',is_split:true,split_total:_tot,from_recorrente:true}));
@@ -3051,12 +3160,13 @@ function openRecLaunch(r){
   _rsmRec=r;
   const isSplit=r.launch_type==='split' && r.split_lines?.length;
   _rsmLines = isSplit ? r.split_lines.map(l=>({...l}))
+            : r.type==='transfer' ? [{category:'transferencia',subcategory:null,amount:r.amount,desc:r.memo||''}]
                       : [{category:r.category,subcategory:r.subcategory,amount:r.amount,desc:r.memo||''}];
   document.getElementById('rsmName').textContent=`${r.name} · ${fmtDate(r.next_date)} — ` + (r.is_estimated ? 'valor estimado: confira antes de lançar' : 'revise a descrição (e o valor, se mudou)');
   const dir=document.getElementById('rsmDirect');
   if(dir) dir.style.display = r.is_estimated ? 'none' : 'block';  // estimada exige conferencia
   document.getElementById('rsmLines').innerHTML=_rsmLines.map((l,i)=>`<div style="border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:10px">
-    <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px">${CLABEL[l.category]||l.category||'—'}${l.subcategory?' · '+rotuloSub(l.category,l.subcategory):''}</div>
+    <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px">${l.category==='transferencia'?'⇄ '+nomeConta(r.account)+' → '+nomeConta(r.account_dest):(CLABEL[l.category]||l.category||'—')}${l.subcategory?' · '+rotuloSub(l.category,l.subcategory):''}</div>
     <div style="display:flex;gap:10px">
       <div style="width:130px"><label class="fl" style="font-size:10px">Valor</label>
         <div class="aw"><span class="ap">R$</span><input type="text" inputmode="decimal" class="fi" id="rsm${i}" value="${fmt(l.amount)}" oninput="calcRecSplit()"></div></div>
@@ -3125,7 +3235,9 @@ function editRec(id) {
   document.getElementById('recEstimated').checked=r.is_estimated||false;
   document.getElementById('recEstNote').style.display=(r.is_estimated)?'block':'none';
   toggleRecSplit();
-  setRecType(r.type==='income'?'inc':'exp',document.querySelectorAll('#tab-recorrentes .ttype .tbtn')[r.type==='income'?1:0]);
+  { const k=r.type==='transfer'?2:r.type==='income'?1:0;
+    setRecType(['exp','inc','trf'][k],document.querySelectorAll('#tab-recorrentes .ttype .tbtn')[k]); }
+  if(r.type==='transfer'){ const d=document.getElementById('recAcctDest'); if(d) d.value=r.account_dest||''; }
   if(r.launch_type==='split'){
     document.getElementById('recSTot').value=fmt(r.amount);
     document.getElementById('recSAcct').value=r.account||'';
@@ -3134,7 +3246,7 @@ function editRec(id) {
   } else {
     document.getElementById('recAmt').value=fmt(r.amount);
     document.getElementById('recAcct').value=r.account||'';
-    document.getElementById('recCat').value=r.category||'';
+    document.getElementById('recCat').value=r.type==='transfer'?'':(r.category||'');
     fillSub('recSub','recCat');
     setTimeout(()=>document.getElementById('recSub').value=subValida(r.category, r.subcategory)||'',50);
   }

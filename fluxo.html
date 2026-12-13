@@ -160,7 +160,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.06-a';
+const APP_VERSION='v2026.12.13-a';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -451,6 +451,17 @@ async function loadSaldos(){
   } catch(e) { console.error(e); }
 }
 
+// Quanto um evento mexe no saldo projetado (contas operacionais).
+// Transferencia recorrente (type 'transfer') so mexe quando UMA das pontas
+// esta fora do total: da conta corrente para a corretora sai do caixa; da
+// conta corrente para a Carteira nao muda nada (as duas estao no total).
+function nomeCt(id){ return ((window._contas||[]).find(c=>c.id===id)||{}).nome || ALABEL[id] || id || ''; }
+function efeitoEv(e){
+  const v=parseFloat(e.amount)||0;
+  if(e.type!=='transfer') return e.type==='income'?v:-v;
+  const op=new Set((window._opContas||[]).map(c=>c.id));
+  return (op.has(e.account_dest)?v:0)-(op.has(e.account)?v:0);
+}
 async function loadFluxo(){
   try {
     const recs=await sbGet('recorrentes','order=next_date.asc');
@@ -466,7 +477,8 @@ async function loadFluxo(){
           eventos.push({
             date:d, name:r.name, amount:r.amount,
             type:r.type, category:r.category, fonte:'recorrente',
-            account:r.account, estimated:r.is_estimated,
+            account:r.account, account_dest:r.account_dest||null,
+            estimated:r.is_estimated,
             freq:r.frequency
           });
         }
@@ -578,7 +590,7 @@ async function loadFluxo(){
       // Sum all events between prevDate and d
       Object.entries(dayMap).forEach(([date,evs])=>{
         if(date>prevDate&&date<=d){
-          evs.forEach(e=>{saldo+=(e.type==='income'?parseFloat(e.amount):-parseFloat(e.amount));});
+          evs.forEach(e=>{saldo+=efeitoEv(e);});
         }
       });
       chartLabels.push(fmtDate(d).slice(0,5));
@@ -626,16 +638,17 @@ async function loadFluxo(){
     // Reset saldo for list
     let saldoList=parseFloat(window._saldoAtual||0);
     document.getElementById('projList').innerHTML=eventos.map(e=>{
-      saldoList+=(e.type==='income'?parseFloat(e.amount):-parseFloat(e.amount));
-      const pos=e.type==='income';
+      const ef=efeitoEv(e), trf=e.type==='transfer';
+      saldoList+=ef;
+      const pos=trf?ef>0:e.type==='income';
       const saldoCls=saldoList<0?'saldo-neg':saldoList<500?'saldo-warn':'saldo-pos';
       return `<div class="proj-row">
         <div class="proj-data">${fmtDate(e.date)}</div>
         <div class="proj-desc">
           <div class="proj-nome">${e.name}${e.estimated?' <span style="font-size:10px;color:var(--yellow)">≈</span>':''}</div>
-          <div class="proj-cat">${SELO[e.fonte]||''}${CLABEL[e.category]||e.category||''} · ${ALABEL[e.account]||e.account||''}${e.detalhe?' · '+e.detalhe:''}</div>
+          <div class="proj-cat">${SELO[e.fonte]||''}${trf?'⇄ Transferência · '+nomeCt(e.account)+' → '+nomeCt(e.account_dest)+(Math.abs(ef)<0.005?' · não muda o saldo':''):(CLABEL[e.category]||e.category||'')+' · '+(ALABEL[e.account]||e.account||'')}${e.detalhe?' · '+e.detalhe:''}</div>
         </div>
-        <div class="proj-val" style="color:${pos?'var(--green)':'var(--red)'}">${pos?'+':'-'}R$ ${fmt(e.amount)}</div>
+        <div class="proj-val" style="color:${trf&&Math.abs(ef)<0.005?'var(--accent)':pos?'var(--green)':'var(--red)'}">${trf&&Math.abs(ef)<0.005?'⇄ ':pos?'+':'-'}R$ ${fmt(e.amount)}</div>
         <div class="proj-saldo ${saldoCls}">R$ ${fmt(saldoList)}</div>
       </div>`;
     }).join('');
