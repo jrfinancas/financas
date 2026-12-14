@@ -434,7 +434,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.13-a';
+const APP_VERSION='v2026.12.14-a';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -601,7 +601,6 @@ function fmtDate(s){if(!s)return'';const[y,m,d]=s.split('-');return`${d}/${m}/${
 function fmtMo(ym){const[y,m]=ym.split('-');return['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'][parseInt(m)-1]+'/'+y.slice(2);}
 function toast(msg,bg,col){const t=document.getElementById('toast');t.textContent=msg;t.style.background=bg;t.style.color=col;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3500);}
 function addDays(dateStr,n){const d=new Date(dateStr+'T00:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10);}
-function addMonths(dateStr,n){const d=new Date(dateStr+'T00:00:00');d.setMonth(d.getMonth()+n);return d.toISOString().slice(0,10);}
 function addYears(dateStr,n){const d=new Date(dateStr+'T00:00:00');d.setFullYear(d.getFullYear()+n);return d.toISOString().slice(0,10);}
 
 
@@ -1050,6 +1049,22 @@ function calcCupom(){
     +(isNaN(novo)? '<span style="color:var(--yellow)">Posição mantida em R$ '+fmt(posic)+' — informe o valor do extrato para corrigir.</span>'
                  : 'Nova posição: <b>R$ '+fmt(novo)+'</b> <span class="at-sub">(era R$ '+fmt(posic)+')</span>');
 }
+// Slug de subcategoria lido da tabela `categorias`, pelo rótulo. Nunca
+// chumbar o slug no código: o cupom gravava 'outros_cr_ditos' (slug da
+// versão antiga, que trocava acento por '_') e cada cupom novo nascia
+// quebrado de novo, mesmo depois de o histórico ter sido corrigido.
+// Zero linhas não é "não existe": pode ser RLS ou sessão caída. Em qualquer
+// caso devolve null, e quem chama não grava nada.
+let _CATS=null;
+async function slugSub(categoria, rotulo){
+  if(!_CATS){
+    try{ _CATS=await sbGet('categorias','select=categoria,subcategoria,rotulo,ativo&limit=1000'); }catch(e){ _CATS=null; return null; }
+    if(!_CATS||!_CATS.length){ _CATS=null; return null; }
+  }
+  const norm=x=>String(x==null?'':x).normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  const achou=_CATS.filter(c=>c.categoria===categoria && c.subcategoria && c.ativo!==false && norm(c.rotulo)===norm(rotulo));
+  return achou.length===1 ? achou[0].subcategoria : null;
+}
 async function salvarCupom(){
   if(!_cpAtivo) return;
   const a=_cpAtivo;
@@ -1059,6 +1074,13 @@ async function salvarCupom(){
   const novo=parseFloat(document.getElementById('cpNovoValor').value);
   const conta=document.getElementById('cpConta').value;
   if(!data||!bruto){ toast('⚠ Informe data e valor do cupom','#fbbf24','#0d0f14'); return; }
+  // Resolve a subcategoria ANTES de gravar qualquer coisa: se falhar aqui,
+  // nem o movimento nem o caixa ficam pela metade.
+  let subCupom=null;
+  if(conta){
+    subCupom=await slugSub('outras-entradas','Outros Créditos');
+    if(!subCupom){ toast('⚠ Não achei "Outros Créditos" em Outras Entradas na tabela de categorias. Nada foi gravado.','#fbbf24','#0d0f14'); return; }
+  }
   try{
     if(!isNaN(novo)){
       await fetch(SB+'/rest/v1/ativos?id=eq.'+a.id,{method:'PATCH',headers:SBH,
@@ -1085,7 +1107,7 @@ async function salvarCupom(){
         // com o extrato, que traz as duas linhas.
         id:gid,type:'income',amount:+bruto.toFixed(2),date:data,
         payee:'Juros — '+a.nome,payee_display:'Juros — '+a.nome,
-        account:conta,category:'outras-entradas',subcategory:'outros_cr_ditos',
+        account:conta,category:'outras-entradas',subcategory:subCupom,
         memo:'Cupom semestral'+(ir?' · IR retido R$ '+ir.toFixed(2):''),
         is_deductible:false,receipt_status:'na',installments:1,installment_num:1,
         group_id:gid,from_recorrente:false,is_split:false})});

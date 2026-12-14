@@ -941,7 +941,7 @@ document.addEventListener('focusout',function(e){
 // ============================================================
 const SB  = 'https://tggtktjblunlbsjbhlls.supabase.co';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRnZ3RrdGpibHVubGJzamJobGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyODM0MTksImV4cCI6MjA5MTg1OTQxOX0.POdSpd63K5WfCoLWn0LwqSm5SFRTOSEukLGRExCrP_o';
-const APP_VERSION = 'v2026.12.13-f';  // atualizar a cada publicação
+const APP_VERSION = 'v2026.12.14-b';  // atualizar a cada publicação
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 const PROXY = SB + '/functions/v1/analyze-receipt';
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
@@ -2332,9 +2332,15 @@ async function savePayslip() {
     const dt=t=>String(t.date||'').slice(8,10)+'/'+String(t.date||'').slice(5,7);
     if(lst.some(t=>t.subcategory===subOk&&mesmo(t))) continue;
     const errado=lst.filter(t=>t.subcategory===subErr&&mesmo(t));
+    // A lista vem em ordem de data crescente. O candidato é o MAIS RECENTE:
+    // o mais antigo com o mesmo valor pode ser um salário de meses atrás que
+    // por acaso bate. Com mais de um, a mensagem lista todos e diz qual muda.
+    const t=errado.length?errado[errado.length-1]:null;
+    const outrosMesmoValor=errado.length>1
+      ? `\n\nHá ${errado.length} lançamentos com esse valor (${errado.map(dt).join(', ')}). Só o de ${t?dt(t):''}, o mais recente, será alterado. Se não for ele, cancele e corrija no Histórico.`
+      : '';
     if(eh13 && errado.length){
-      const t=errado[0];
-      if(!confirm(`A 1ª parcela do 13º (R$ ${fmt(a.amt)}, em ${dt(t)}) está lançada como Salário Bruto, não como 13º Salário.\n\nAssim ela entra nos rendimentos tributáveis do ano. O 13º inteiro, as duas parcelas, é tributação exclusiva, e o imposto calculado sairia maior.\n\nOK = passar esse lançamento para 13º Salário e gravar o holerite\nCancelar = não gravar agora`)) return;
+      if(!confirm(`A 1ª parcela do 13º (R$ ${fmt(a.amt)}, em ${dt(t)}) está lançada como Salário Bruto, não como 13º Salário.\n\nAssim ela entra nos rendimentos tributáveis do ano. O 13º inteiro, as duas parcelas, é tributação exclusiva, e o imposto calculado sairia maior.${outrosMesmoValor}\n\nOK = passar esse lançamento para 13º Salário e gravar o holerite\nCancelar = não gravar agora`)) return;
       try{ await sbUpd('transactions',t.id,{subcategory:'13_salario',is_deductible:marcaIR('income','salario','13_salario'),memo:(t.memo?t.memo+' \u00b7 ':'')+'subcategoria corrigida pelo app (1\u00aa parcela do 13\u00ba)'}); }
       catch(e){ toast('⚠ Não consegui corrigir a 1ª parcela: '+e.message,'#f87171','#fff'); return; }
       continue;
@@ -2342,7 +2348,6 @@ async function savePayslip() {
     // Espelho do bug 1: adiantamento salarial lançado como 13º. Sem este aviso a
     // mensagem dizia "não achei" e o risco era lançar de novo e duplicar.
     if(!eh13 && errado.length){
-      const t=errado[0];
       if(!confirm(`O adiantamento salarial de R$ ${fmt(a.amt)} j\u00e1 est\u00e1 lan\u00e7ado, em ${dt(t)}, mas como 13\u00ba Sal\u00e1rio, n\u00e3o como Sal\u00e1rio Bruto.\n\nN\u00e3o lance de novo, para n\u00e3o duplicar: corrija a subcategoria desse lan\u00e7amento no Hist\u00f3rico. Enquanto estiver como 13\u00ba, ele fica fora dos rendimentos tribut\u00e1veis do ano.\n\nGravar o holerite assim mesmo?`)) return;
       continue;
     }
@@ -2720,14 +2725,20 @@ async function loadIR() {
       const bloco=(titulo,arr,cor)=>arr.length?(
         '<div style="font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.6px;color:'+cor+';margin:14px 0 6px">'
         + titulo + ' · R$ ' + fmt(soma(arr)) + '</div>'
-        + arr.map(l=>'<div class="ircrow" style="font-size:12px'+(l.naLista?';background:rgba(251,191,36,.07)':'')+'">'
+        + arr.map(l=>{
+          // O amarelo quer dizer "costuma deduzir e está SEM o selo IR" (marca
+          // caída). Linha que já deduz não tem o que avisar: pintar as duas
+          // deixava o painel inteiro amarelo e escondia o aviso que importa.
+          const avisa = l.naLista && !l.deduz;
+          return '<div class="ircrow" style="font-size:12px'+(avisa?';background:rgba(251,191,36,.07)':'')+'">'
             + '<span>' + (CLABEL[l.cat]||l.cat) + ' / <b>' + (l.sub||'(sem subcategoria)') + '</b>'
             + ' <span style="font-size:10px;color:var(--muted)">(' + l.n + ')</span>'
             + (l.nr?' <span style="font-size:10px;color:var(--yellow)">− '+l.nr+' reembolso'+(l.nr>1?'s':'')+'</span>':'')
             + (l.ignorada?' <span style="font-size:10px;color:var(--red)">⚠ não é dedução</span>':'')
-            + (l.naLista?' <span style="font-size:10px;color:var(--yellow)">⚠ está na lista do IRPF</span>':'')
+            + (avisa?' <span style="font-size:10px;color:var(--yellow)">⚠ está na lista do IRPF</span>':'')
             + (l.semPar?' <span style="font-size:10px;color:var(--red)">⚠ sem par na tabela</span>':'')
-            + '</span><span style="color:'+(l.naLista?'var(--yellow)':cor)+'">R$ ' + fmt(l.v) + '</span></div>').join('')
+            + '</span><span style="color:'+(avisa?'var(--yellow)':cor)+'">R$ ' + fmt(l.v) + '</span></div>';
+        }).join('')
       ):'';
       const alerta = caidas.length ? `
         <div style="background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);border-radius:10px;padding:11px 13px;font-size:12px;color:var(--yellow);line-height:1.5;margin:14px 0 4px">
