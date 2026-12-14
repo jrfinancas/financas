@@ -941,7 +941,7 @@ document.addEventListener('focusout',function(e){
 // ============================================================
 const SB  = 'https://tggtktjblunlbsjbhlls.supabase.co';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRnZ3RrdGpibHVubGJzamJobGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyODM0MTksImV4cCI6MjA5MTg1OTQxOX0.POdSpd63K5WfCoLWn0LwqSm5SFRTOSEukLGRExCrP_o';
-const APP_VERSION = 'v2026.12.14-b';  // atualizar a cada publicação
+const APP_VERSION = 'v2026.12.14-c';  // atualizar a cada publicação
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 const PROXY = SB + '/functions/v1/analyze-receipt';
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
@@ -1349,7 +1349,7 @@ function slugDaSub(cat, rotulo){
 // preservando o que estava escolhido e a primeira opcao vazia do HTML.
 function optsCategoria(sel){
   if(!CATTAB || !CATTAB.desp || !CATTAB.desp.length) return null;
-  const esc=v=>String(v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  const esc=escH;
   const grp=(rot,arr)=>arr.length
     ? '<optgroup label="'+rot+'">'+arr.map(c=>'<option value="'+esc(c[0])+'"'
         +(c[0]===sel?' selected':'')+'>'+esc(c[1])+'</option>').join('')+'</optgroup>'
@@ -1678,10 +1678,14 @@ function normNome(s){
 // coisa. Sem isto o ponto virava espaço num e não no outro, e o aviso
 // deixava passar justamente o duplicado mais comum.
 function chaveNome(s){ return normNome(s).replace(/ /g,''); }
+// Regra 7 (claude/xss-no-payee.md): texto que veio do banco (ou de e-mail, arquivo,
+// leitura de documento) nunca vai cru para innerHTML. escH() para texto e atributo;
+// jsa() para argumento de onclick (vira string JS dentro do atributo).
 function escH(v){
   return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;')
     .replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
+function jsa(v){ return escH(JSON.stringify(v==null?'':String(v))); }
 
 let _acEl=null, _acAlvo=null, _acCb=null;
 function acCaixa(){
@@ -2128,7 +2132,7 @@ function addSLine(pre) {
   <div class="slflds"><div><label class="fl" style="font-size:10px">Categoria</label><select class="fs" id="slc${n}" onchange="onSplitCat(${n})" style="font-size:13px"><option value="">Selecionar...</option>${grupos}</select></div>
   <div><label class="fl" style="font-size:10px">Subcategoria</label><select class="fs" id="slsub${n}" style="font-size:13px"><option value="">—</option></select></div>
   <div><label class="fl" style="font-size:10px">Valor R$</label><input type="text" inputmode="decimal" class="fi" id="sla${n}" placeholder="0,00" value="${pre?.amount?fmt(Math.abs(pre.amount)):''}" oninput="chkSplit()"></div></div>
-  <div><label class="fl" style="font-size:10px">Descrição</label><input type="text" class="fi" id="sld${n}" placeholder="Opcional" value="${pre?.desc||''}" style="font-size:13px"></div>`;
+  <div><label class="fl" style="font-size:10px">Descrição</label><input type="text" class="fi" id="sld${n}" placeholder="Opcional" value="${escH(pre?.desc||'')}" style="font-size:13px"></div>`;
   document.getElementById('sLines').appendChild(div);
   if(pre?.category){onSplitCat(n);if(pre?.subcategory)setTimeout(()=>{const s=document.getElementById('slsub'+n);if(s)s.value=pre.subcategory;},10);}
   chkSplit();
@@ -2216,7 +2220,7 @@ function addPSLine(t,label,val,orig) {
   const cont=document.getElementById(t==='inc'?'pIncLines':'pDedLines');
   const opts=(t==='inc'?INCOPTS:DEDOPTS).map(o=>`<option value="${o}"${label===o?' selected':''}>${o}</option>`).join('');
   const div=document.createElement('div');div.className='psrow';
-  const dica=(orig&&orig!==label)?`<div style="font-size:10px;color:var(--muted);margin-top:2px" title="Como aparece no holerite">${String(orig).slice(0,40)}</div>`:'';
+  const dica=(orig&&orig!==label)?`<div style="font-size:10px;color:var(--muted);margin-top:2px" title="Como aparece no holerite">${escH(String(orig).slice(0,40))}</div>`:'';
   div.innerHTML=`<div><select class="fs" style="font-size:13px">${opts}</select>${dica}</div>
   <div><div class="aw"><span class="ap" style="font-size:13px">R$</span><input type="text" inputmode="decimal" class="fi ${t==='inc'?'pos':'neg'}" style="padding-left:28px;font-size:15px" placeholder="0,00" value="${val?fmt(val):''}" oninput="calcPS()"></div></div>
   <div style="display:flex;align-items:flex-end"><button class="rmvbtn" onclick="this.closest('.psrow').remove();calcPS()">×</button></div>`;
@@ -2274,7 +2278,7 @@ function preencheEmpresa(forca){
   let ult=''; try{ ult=localStorage.getItem(PS_EMP_KEY)||''; }catch(e){}
   const nomes=[...new Set([ult,...salRecs].filter(Boolean))];
   const dl=document.getElementById('pEmpList');
-  if(dl) dl.innerHTML=nomes.map(n=>'<option value="'+String(n).replace(/"/g,'&quot;')+'">').join('');
+  if(dl) dl.innerHTML=nomes.map(n=>'<option value="'+escH(n)+'">').join('');
   if(forca || !el.value.trim()) el.value=nomes[0]||'';
 }
 // Monta os lançamentos do holerite. Função pura (sem DOM, sem banco) para
@@ -2499,25 +2503,25 @@ async function loadHist() {
     cont.insertAdjacentHTML('beforeend',txs.map(t=>{
       const pos=t.type==='income';
       const ehTrf=ehPernaTrf(t);
-      const tags=[ehTrf?'⇄ Transferência':(CLABEL[t.category]||t.category),ALABEL[t.account]||t.account,t.is_split?'Split':'',t.is_payslip?'Holerite':'',t.installments>1?`${t.installment_num}/${t.installments}×`:''].filter(Boolean).join(' · ');
+      const tags=[ehTrf?'⇄ Transferência':(CLABEL[t.category]||t.category),ALABEL[t.account]||t.account,t.is_split?'Split':'',t.is_payslip?'Holerite':'',t.installments>1?`${t.installment_num}/${t.installments}×`:''].filter(Boolean).map(escH).join(' · ');
       const rp=t.is_deductible?(t.receipt_status==='attached'?'<span class="pill pill-g">✓ Comprovante</span>':t.receipt_status==='pending'?'<span class="pill pill-y">⏳ Aguardando</span>':''):'';
       const dp=t.is_deductible?'<span class="pill pill-p">IR</span> ':'';
       return `<div class="txitem">
         <div class="txdot" style="background:${ehTrf?'var(--accent)':pos?'var(--green)':'var(--red)'}"></div>
-        <div class="txbody"><div class="txpayee">${t.payee_display||t.payee}</div>
+        <div class="txbody"><div class="txpayee">${escH(t.payee_display||t.payee)}</div>
           <div class="txmeta">${fmtDate(t.date)} · ${tags}</div>
-          ${t.memo?`<div class="txmeta">${t.memo}</div>`:''}
+          ${t.memo?`<div class="txmeta">${escH(t.memo)}</div>`:''}
           <div style="margin-top:3px">${dp}${rp}</div>
         </div>
         <div class="txamt ${ehTrf?'':pos?'pos':'neg'}" ${ehTrf?'style="color:var(--accent)"':''}>${pos?'+':'-'}R$ ${fmt(t.amount)}</div>
         <div class="txbtns">
-          <button class="txbtn" onclick='openEdit(${JSON.stringify(t).replace(/'/g,"&#39;")})' title="Editar">✎</button>
+          <button class="txbtn" onclick="openEdit(${escH(JSON.stringify(t))})" title="Editar">✎</button>
           <button class="txbtn" onclick="delTx(${t.id})" title="Remover" style="color:var(--red)">×</button>
         </div>
       </div>`;
     }).join(''));
     document.getElementById('histMore').style.display=histOff+histLim<histTotal?'inline-block':'none';
-  } catch(e){ cont.innerHTML=`<div class="empty"><div class="big">⚠</div><div>${e.message}</div></div>`; sync('err'); }
+  } catch(e){ cont.innerHTML=`<div class="empty"><div class="big">⚠</div><div>${escH(e.message)}</div></div>`; sync('err'); }
 }
 
 function loadMoreHist() { histOff+=histLim; loadHist(); }
@@ -2655,16 +2659,16 @@ async function loadIR() {
       <div class="ircrow"><span style="font-weight:600">Linha 01 \u00b7 13\u00ba l\u00edquido</span><span style="font-weight:600">R$ ${fmt(s13(d13)-s13(i13))}</span></div>
       <div class="ircrow"><span style="font-weight:600">Linha 02 \u00b7 IRRF sobre o 13\u00ba <span style="font-size:10px;color:var(--muted)">(${r13.length})</span></span><span style="font-weight:600;color:var(--yellow)">R$ ${fmt(s13(r13))}</span></div>`:'') + `
       <div style="font-size:11px;color:var(--muted);padding:8px 0 0">Confira contra o informe de rendimentos de cada fonte pagadora.</div>`;
-    document.getElementById('irPend').innerHTML=pend.length?pend.slice(0,20).map(t=>`<div class="irpitem"><div><div style="font-size:13px;font-weight:500">${t.payee}</div><div style="font-size:11px;color:var(--muted)">${fmtDate(t.date)} · ${CLABEL[t.category]||t.category}</div></div><div style="text-align:right"><div style="font-size:13px;font-weight:600;color:var(--red)">-R$ ${fmt(t.amount)}</div><button class="irbtn" onclick="markOK(${t.id})">Marcar OK</button> <button class="irbtn" style="background:rgba(248,113,113,.12);border-color:rgba(248,113,113,.3);color:var(--red)" onclick="naoDeduzir(${t.id})" title="Sem comprovante: tira da dedução sem mexer na categoria">Não deduzir</button></div></div>`).join(''):'<div class="empty" style="padding:16px"><div class="big">✅</div><div>Nenhum pendente!</div></div>';
+    document.getElementById('irPend').innerHTML=pend.length?pend.slice(0,20).map(t=>`<div class="irpitem"><div><div style="font-size:13px;font-weight:500">${escH(t.payee_display||t.payee)}</div><div style="font-size:11px;color:var(--muted)">${fmtDate(t.date)} · ${escH(CLABEL[t.category]||t.category)}</div></div><div style="text-align:right"><div style="font-size:13px;font-weight:600;color:var(--red)">-R$ ${fmt(t.amount)}</div><button class="irbtn" onclick="markOK(${t.id})">Marcar OK</button> <button class="irbtn" style="background:rgba(248,113,113,.12);border-color:rgba(248,113,113,.3);color:var(--red)" onclick="naoDeduzir(${t.id})" title="Sem comprovante: tira da dedução sem mexer na categoria">Não deduzir</button></div></div>`).join(''):'<div class="empty" style="padding:16px"><div class="big">✅</div><div>Nenhum pendente!</div></div>';
     const bc={};de.forEach(t=>{if(!bc[t.category])bc[t.category]=0;bc[t.category]+=parseFloat(t.amount);});
     // By category with expandable detail
     const sortedCats=Object.entries(bc).sort((a,b)=>b[1]-a[1]);
     document.getElementById('irCats').innerHTML=sortedCats.map(([cat,amt])=>{
       const items=de.filter(t=>t.category===cat);
-      const rows=items.slice(0,5).map(t=>`<div class="ircrow" style="font-size:11px;padding:4px 0 4px 12px;color:var(--muted)"><span>${fmtDate(t.date)} · ${t.payee_display||t.payee}</span><span style="color:var(--red)">-R$ ${fmt(t.amount)}</span></div>`).join('');
+      const rows=items.slice(0,5).map(t=>`<div class="ircrow" style="font-size:11px;padding:4px 0 4px 12px;color:var(--muted)"><span>${fmtDate(t.date)} · ${escH(t.payee_display||t.payee)}</span><span style="color:var(--red)">-R$ ${fmt(t.amount)}</span></div>`).join('');
       const more=items.length>5?`<div style="font-size:11px;color:var(--muted);padding:2px 0 2px 12px">+${items.length-5} mais...</div>`:'';
       return `<div class="ircrow" style="cursor:pointer" onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none'">
-        <span style="font-weight:600">${CLABEL[cat]||cat} <span style="font-size:10px;color:var(--muted)">(${items.length})</span></span>
+        <span style="font-weight:600">${escH(CLABEL[cat]||cat)} <span style="font-size:10px;color:var(--muted)">(${items.length})</span></span>
         <span style="font-weight:600;color:var(--red)">-R$ ${fmt(amt)}</span>
       </div><div style="display:none">${rows}${more}</div>`;
     }).join('')||'<div style="color:var(--muted);font-size:13px;padding:10px 0">Nenhuma despesa dedutível</div>';
@@ -2672,10 +2676,10 @@ async function loadIR() {
     const sortedInc=Object.entries(bi).sort((a,b)=>b[1]-a[1]);
     document.getElementById('irInc').innerHTML=sortedInc.map(([cat,amt])=>{
       const items=di.filter(t=>t.category===cat);
-      const rows=items.slice(0,5).map(t=>`<div class="ircrow" style="font-size:11px;padding:4px 0 4px 12px;color:var(--muted)"><span>${fmtDate(t.date)} · ${t.payee_display||t.payee}</span><span style="color:var(--green)">+R$ ${fmt(t.amount)}</span></div>`).join('');
+      const rows=items.slice(0,5).map(t=>`<div class="ircrow" style="font-size:11px;padding:4px 0 4px 12px;color:var(--muted)"><span>${fmtDate(t.date)} · ${escH(t.payee_display||t.payee)}</span><span style="color:var(--green)">+R$ ${fmt(t.amount)}</span></div>`).join('');
       const more=items.length>5?`<div style="font-size:11px;color:var(--muted);padding:2px 0 2px 12px">+${items.length-5} mais...</div>`:'';
       return `<div class="ircrow" style="cursor:pointer" onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none'">
-        <span style="font-weight:600">${CLABEL[cat]||cat} <span style="font-size:10px;color:var(--muted)">(${items.length})</span></span>
+        <span style="font-weight:600">${escH(CLABEL[cat]||cat)} <span style="font-size:10px;color:var(--muted)">(${items.length})</span></span>
         <span style="font-weight:600;color:var(--green)">+R$ ${fmt(amt)}</span>
       </div><div style="display:none">${rows}${more}</div>`;
     }).join('')||'<div style="color:var(--muted);font-size:13px;padding:10px 0">Nenhum rendimento</div>';
@@ -2731,7 +2735,7 @@ async function loadIR() {
           // deixava o painel inteiro amarelo e escondia o aviso que importa.
           const avisa = l.naLista && !l.deduz;
           return '<div class="ircrow" style="font-size:12px'+(avisa?';background:rgba(251,191,36,.07)':'')+'">'
-            + '<span>' + (CLABEL[l.cat]||l.cat) + ' / <b>' + (l.sub||'(sem subcategoria)') + '</b>'
+            + '<span>' + escH(CLABEL[l.cat]||l.cat) + ' / <b>' + escH(l.sub||'(sem subcategoria)') + '</b>'
             + ' <span style="font-size:10px;color:var(--muted)">(' + l.n + ')</span>'
             + (l.nr?' <span style="font-size:10px;color:var(--yellow)">− '+l.nr+' reembolso'+(l.nr>1?'s':'')+'</span>':'')
             + (l.ignorada?' <span style="font-size:10px;color:var(--red)">⚠ não é dedução</span>':'')
@@ -2743,7 +2747,7 @@ async function loadIR() {
       const alerta = caidas.length ? `
         <div style="background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);border-radius:10px;padding:11px 13px;font-size:12px;color:var(--yellow);line-height:1.5;margin:14px 0 4px">
           <b>⚠ R$ ${fmt(soma(caidas))}</b> em ${caidas.length} subcategoria(s) que costumam deduzir no IRPF
-          e estão <b>sem o selo IR</b>: ${caidas.map(l=>(l.sub||'(sem sub)')).join(', ')}.
+          e estão <b>sem o selo IR</b>: ${caidas.map(l=>escH(l.sub||'(sem sub)')).join(', ')}.
           Se a marca caiu sem você querer, remarque em
           <a href="categorias.html" style="color:var(--yellow);text-decoration:underline">Categorias</a>.
           Se foi de propósito — sem comprovante, por exemplo — está certo assim.
@@ -2751,7 +2755,7 @@ async function loadIR() {
       const aviso_orfas = orfas.length ? `
         <div style="background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.3);border-radius:10px;padding:11px 13px;font-size:12px;color:var(--red);line-height:1.5;margin:10px 0 4px">
           <b>⚠ ${orfas.length} subcategoria(s) sem par na tabela:</b>
-          ${orfas.map(l=>l.cat+' / '+l.sub).join(', ')}.
+          ${orfas.map(l=>escH(l.cat+' / '+l.sub)).join(', ')}.
           Lançamento apontando para subcategoria que não existe mais não pode deduzir.
           Crie em <a href="categorias.html" style="color:var(--red);text-decoration:underline">Categorias</a>
           ou reclassifique os lançamentos.
@@ -2790,10 +2794,10 @@ async function loadIR() {
           em <a href="categorias.html" style="color:var(--accent)">Categorias</a>.
         </div>` + sortedNao.map(([cat,amt])=>{
           const items=dnao.filter(t=>(t.category||'(sem categoria)')===cat);
-          const rows=items.slice(0,5).map(t=>`<div class="ircrow" style="font-size:11px;padding:4px 0 4px 12px;color:var(--muted)"><span>${fmtDate(t.date)} · ${t.payee_display||t.payee}</span><span>+R$ ${fmt(t.amount)}</span></div>`).join('');
+          const rows=items.slice(0,5).map(t=>`<div class="ircrow" style="font-size:11px;padding:4px 0 4px 12px;color:var(--muted)"><span>${fmtDate(t.date)} · ${escH(t.payee_display||t.payee)}</span><span>+R$ ${fmt(t.amount)}</span></div>`).join('');
           const more=items.length>5?`<div style="font-size:11px;color:var(--muted);padding:2px 0 2px 12px">+${items.length-5} mais...</div>`:'';
           return `<div class="ircrow" style="cursor:pointer" onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none'">
-            <span style="font-weight:600;color:var(--muted)">${CLABEL[cat]||cat} <span style="font-size:10px">(${items.length})</span></span>
+            <span style="font-weight:600;color:var(--muted)">${escH(CLABEL[cat]||cat)} <span style="font-size:10px">(${items.length})</span></span>
             <span style="font-weight:600;color:var(--muted)">+R$ ${fmt(amt)}</span>
           </div><div style="display:none">${rows}${more}</div>`;
         }).join('')
@@ -2811,7 +2815,7 @@ async function loadIR() {
         elNao.insertAdjacentHTML('afterbegin', `
           <div style="background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);border-radius:10px;padding:11px 13px;font-size:12px;color:var(--yellow);line-height:1.5;margin-bottom:12px">
             <b>⚠ R$ ${fmt(tSem)}</b> aqui é receita de verdade:
-            ${semMarca.map(p=>(CLABEL[p[0]]||p[0])+' (R$ '+fmt(p[1])+')').join(', ')}.
+            ${semMarca.map(p=>escH(CLABEL[p[0]]||p[0])+' (R$ '+fmt(p[1])+')').join(', ')}.
             A categoria não está marcada como rendimento declarável.
             Marque o selo IR na linha da categoria em
             <a href="categorias.html" style="color:var(--yellow);text-decoration:underline">Categorias</a>
@@ -2831,7 +2835,7 @@ async function loadIR() {
       const fora=marcasIgnoradas();
       elAviso.innerHTML = fora.length ? `
         <div style="background:rgba(248,113,113,.1);border:1px solid rgba(248,113,113,.3);border-radius:10px;padding:11px 13px;font-size:12px;color:var(--red);line-height:1.5;margin-top:10px">
-          <b>⚠ ${fora.join(', ')}</b> está marcado como dedutível na tabela e eu
+          <b>⚠ ${fora.map(escH).join(', ')}</b> está marcado como dedutível na tabela e eu
           <b>não</b> estou somando. IRRF é imposto já retido, não dedução — entraria
           como dedução indevida na declaração. Ele aparece em <b>Retenções na fonte</b>,
           que é onde serve para conferência.
@@ -2899,7 +2903,7 @@ async function loadContasCache(){
 function montaSelectsConta(){
   const cs = window.contasCache || [];
   if (!cs.length) return;                       // sem tabela, fica o HTML fixo
-  const esc2 = v => String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/"/g,'&quot;');
+  const esc2 = escH;
   const viva = c => c.ativo !== false && !c.data_encerramento;
   const grupo = (rot, arr) => arr.length
     ? '<optgroup label="'+rot+'">' + arr.map(c =>
@@ -2974,7 +2978,7 @@ function addRecSLine(pre) {
   <div class="slflds"><div><label class="fl" style="font-size:10px">Categoria</label><select class="fs" id="rslc${n}" onchange="fillSub('rslsub${n}','rslc${n}')" style="font-size:13px"><option value="">...</option>${cats}</select></div>
   <div><label class="fl" style="font-size:10px">Subcategoria</label><select class="fs" id="rslsub${n}" style="font-size:13px"><option value="">—</option></select></div>
   <div><label class="fl" style="font-size:10px">Valor R$</label><input type="text" inputmode="decimal" class="fi" id="rsla${n}" placeholder="0,00" value="${pre?.amount?fmt(pre.amount):''}" style="font-size:14px"></div></div>
-  <div><label class="fl" style="font-size:10px">Descrição</label><input type="text" class="fi" id="rsld${n}" placeholder="Opcional" value="${pre?.desc||''}" style="font-size:13px"></div>`;
+  <div><label class="fl" style="font-size:10px">Descrição</label><input type="text" class="fi" id="rsld${n}" placeholder="Opcional" value="${escH(pre?.desc||'')}" style="font-size:13px"></div>`;
   document.getElementById('recSLines').appendChild(div);
   // Populate subcategory if category is pre-set
   if(pre?.category) {
@@ -3111,7 +3115,7 @@ function renderRecs() {
   document.getElementById('recCount').textContent=`(${recs.length})`;
   const alerts=recs.filter(r=>daysUntil(r.next_date)<=r.alert_days);
   const ab=document.getElementById('recAlert');
-  if(alerts.length){ab.style.display='block';ab.innerHTML=`<div style="background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);border-radius:10px;padding:12px 14px;font-size:13px;color:var(--yellow)">⚠ ${alerts.length} recorrente(s) vencem em breve: ${alerts.map(r=>r.name).join(', ')}</div>`;}
+  if(alerts.length){ab.style.display='block';ab.innerHTML=`<div style="background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);border-radius:10px;padding:12px 14px;font-size:13px;color:var(--yellow)">⚠ ${alerts.length} recorrente(s) vencem em breve: ${alerts.map(r=>escH(r.name)).join(', ')}</div>`;}
   else ab.style.display='none';
   const list=document.getElementById('recList');
   if(!recs.length){list.innerHTML='<div class="empty"><div class="big">🔁</div><div>Nenhuma recorrente cadastrada</div></div>';return;}
@@ -3126,18 +3130,18 @@ function renderRecs() {
     const endBadge=r.end_date?`<span style="font-size:10px;color:var(--muted);margin-left:6px">até ${fmtDate(r.end_date)}</span>`:'';
     const estBadge=r.is_estimated?`<span style="font-size:10px;padding:2px 6px;border-radius:8px;background:rgba(251,191,36,.12);color:var(--yellow);margin-left:4px">≈ estimado</span>`:'';
     const nSkips=(r.skip_history||[]).length;
-    const skipBadge=nSkips?`<span style="font-size:10px;padding:2px 6px;border-radius:8px;background:rgba(107,114,128,.15);color:var(--muted);margin-left:4px" title="${(r.skip_history||[]).map(s=>fmtDate(s)).join(', ')}">⏭ ${nSkips} pulo(s)</span>`:'';
+    const skipBadge=nSkips?`<span style="font-size:10px;padding:2px 6px;border-radius:8px;background:rgba(107,114,128,.15);color:var(--muted);margin-left:4px" title="${escH((r.skip_history||[]).map(s=>fmtDate(s)).join(', '))}">⏭ ${nSkips} pulo(s)</span>`:'';
     // Check if ended
     if(r.end_date && r.end_date < TODAY) sc='ended';
     return `<div class="reccard ${sc}" style="${sc==='ended'?'opacity:0.5':''}">
       <div class="rechd">
-        <div><div class="recname">${r.name}${estBadge}${skipBadge}</div>
-          <div class="recmeta"><span class="recbadge ${r.frequency}">${FLAB[r.frequency]||r.frequency}</span> ${trf?'· '+nomeConta(r.account)+' → '+nomeConta(r.account_dest):(r.account?'· '+(ALABEL[r.account]||r.account):'')} ${recCatTxt(r)?'· '+recCatTxt(r):''}${endBadge}</div>
+        <div><div class="recname">${escH(r.name)}${estBadge}${skipBadge}</div>
+          <div class="recmeta"><span class="recbadge ${escH(r.frequency)}">${escH(FLAB[r.frequency]||r.frequency)}</span> ${trf?'· '+escH(nomeConta(r.account))+' → '+escH(nomeConta(r.account_dest)):(r.account?'· '+escH(ALABEL[r.account]||r.account):'')} ${recCatTxt(r)?'· '+escH(recCatTxt(r)):''}${endBadge}</div>
           <div class="recnext ${nc}">${sc==='ended'?'✓ Encerrada':''+nt}</div>
         </div>
         <div class="recamt ${trf?'':pos?'pos':'neg'}" ${trf?'style="color:var(--accent)"':''}>${trf?'⇄ ':pos?'+':'-'}R$ ${fmt(r.amount)}</div>
       </div>
-      ${r.memo?`<div style="font-size:11px;color:var(--muted);margin-bottom:8px">${r.memo}</div>`:''}
+      ${r.memo?`<div style="font-size:11px;color:var(--muted);margin-bottom:8px">${escH(r.memo)}</div>`:''}
       <div class="recacts">
         <button class="recact launch" onclick="launchRec(${r.id})">▶ Lançar</button>
         <button class="recact skip" onclick="skipRec(${r.id})" title="Avança para a próxima data sem lançar">⏭ Pular</button>
@@ -3207,13 +3211,13 @@ function openRecLaunch(r){
   const dir=document.getElementById('rsmDirect');
   if(dir) dir.style.display = r.is_estimated ? 'none' : 'block';  // estimada exige conferencia
   document.getElementById('rsmLines').innerHTML=_rsmLines.map((l,i)=>`<div style="border:1px solid var(--border);border-radius:10px;padding:10px;margin-bottom:10px">
-    <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px">${l.category==='transferencia'?'⇄ '+nomeConta(r.account)+' → '+nomeConta(r.account_dest):(CLABEL[l.category]||l.category||'—')}${l.subcategory?' · '+rotuloSub(l.category,l.subcategory):''}</div>
+    <div style="font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin-bottom:6px">${l.category==='transferencia'?'⇄ '+escH(nomeConta(r.account))+' → '+escH(nomeConta(r.account_dest)):escH(CLABEL[l.category]||l.category||'—')}${l.subcategory?' · '+escH(rotuloSub(l.category,l.subcategory)):''}</div>
     <div style="display:flex;gap:10px">
       <div style="width:130px"><label class="fl" style="font-size:10px">Valor</label>
         <div class="aw"><span class="ap">R$</span><input type="text" inputmode="decimal" class="fi" id="rsm${i}" value="${fmt(l.amount)}" oninput="calcRecSplit()"></div></div>
       <div style="flex:1"><label class="fl" style="font-size:10px">Descrição</label>
         <div style="display:flex;gap:6px">
-          <input type="text" class="fi" id="rsmd${i}" value="${(l.desc||'').replace(/"/g,'&quot;')}" placeholder="Opcional" style="font-size:13px;flex:1">
+          <input type="text" class="fi" id="rsmd${i}" value="${escH(l.desc||'')}" placeholder="Opcional" style="font-size:13px;flex:1">
           <button type="button" onclick="addRefMes(${i})" title="Inserir referência do mês" style="padding:0 10px;background:rgba(79,142,247,.12);border:1px solid rgba(79,142,247,.25);border-radius:8px;color:var(--accent);font-size:11px;cursor:pointer;white-space:nowrap">+ Ref.</button>
         </div></div>
     </div></div>`).join('');

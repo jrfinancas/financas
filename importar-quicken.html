@@ -169,6 +169,10 @@ nav a:hover { background:var(--surface2); color:var(--accent); }
 </div>
 
 <script>
+// Regra 7 (claude/xss-no-payee.md): texto que veio do banco (ou de arquivo/e-mail) nunca vai cru para innerHTML.
+// esc() para texto e atributo; jsa() para argumento de onclick (vira string JS dentro do atributo).
+function esc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function jsa(v){return esc(JSON.stringify(v==null?'':String(v)));}
 'use strict';
 
 const SB  = 'https://tggtktjblunlbsjbhlls.supabase.co';
@@ -411,7 +415,7 @@ function showPreview(name, txs) {
   const sample=txs.slice(0,5);
   document.getElementById('sampleRows').innerHTML=sample.map(t=>{
     const m=mapCategory(t.rawCat);
-    return `<tr><td>${t.date}</td><td>${t.account}</td><td>${t.payee.slice(0,25)}</td><td>${t.rawCat.slice(0,20)}</td><td style="color:${m?.type==='income'?'var(--green)':'var(--red)'}">${m?.type==='income'?'+':'-'}R$ ${t.amount.toLocaleString('pt-BR',{minimumFractionDigits:2})}</td></tr>`;
+    return `<tr><td>${esc(t.date)}</td><td>${esc(t.account)}</td><td>${esc(t.payee.slice(0,25))}</td><td>${esc(t.rawCat.slice(0,20))}</td><td style="color:${m?.type==='income'?'var(--green)':'var(--red)'}">${m?.type==='income'?'+':'-'}R$ ${t.amount.toLocaleString('pt-BR',{minimumFractionDigits:2})}</td></tr>`;
   }).join('');
 
   document.getElementById('previewBox').style.display='block';
@@ -523,7 +527,7 @@ function showResult(ok, title, detail) {
 </script>
 <script>
 // Tela sem login próprio: o auth.js injeta o dele e só libera com sessão.
-const APP_VERSION='v2026.11.22-a';
+const APP_VERSION='v2026.12.14-a';
 document.addEventListener('DOMContentLoaded',function(){
   var e=document.getElementById('appVer'); if(e) e.textContent=APP_VERSION;
   JRAuth.protege(function(){});

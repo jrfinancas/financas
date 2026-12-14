@@ -206,6 +206,10 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 <div id="toast"></div>
 
 <script>
+// Regra 7 (claude/xss-no-payee.md): texto que veio do banco (ou de arquivo/e-mail) nunca vai cru para innerHTML.
+// esc() para texto e atributo; jsa() para argumento de onclick (vira string JS dentro do atributo).
+function esc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function jsa(v){return esc(JSON.stringify(v==null?'':String(v)));}
 'use strict';
 // ============================================================
 // DINHEIRO — um unico parser e um unico formatador
@@ -422,7 +426,7 @@ function addDaysStr(dateStr, n){
   const d=new Date(dateStr+'T00:00:00');d.setDate(d.getDate()+n);
   return d.toISOString().slice(0,10);
 }
-const APP_VERSION='v2026.12.13-b';
+const APP_VERSION='v2026.12.14-a';
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 function fmt(v){return parseFloat(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});}
 function fatVal(t){const a=parseFloat(t.amount||0);return t.type==='income'?-a:a;}
@@ -470,8 +474,8 @@ async function startApp(){
 
 function renderCartaoTabs(){
   document.getElementById('cartaoTabs').innerHTML=cartoes.map(c=>`
-    <div class="ctab" id="ctab-${c.id}" onclick="selCartao('${c.id}')">
-      <div class="ctab-nome">${c.nome}</div>
+    <div class="ctab" id="ctab-${esc(c.id)}" onclick="selCartao(${jsa(c.id)})">
+      <div class="ctab-nome">${esc(c.nome)}</div>
     </div>`).join('');
 }
 
@@ -500,7 +504,7 @@ function updatePagtosBox(){
   html+='<div style="font-size:11px;font-weight:600;color:var(--green);margin-bottom:6px">✓ PAGAMENTO(S) REGISTRADO(S)</div>';
   pagtos.forEach(function(p){
     html+='<div style="display:flex;justify-content:space-between;font-size:13px;padding:3px 0">';
-    html+='<span>'+fmtDate(p.date)+' · '+(p.memo||p.payee)+'</span>';
+    html+='<span>'+fmtDate(p.date)+' · '+esc(p.memo||p.payee)+'</span>';
     html+='<span style="color:var(--green);font-weight:600">+R$ '+fmt(p.amount)+'</span>';
     html+='</div>';
   });
@@ -581,7 +585,7 @@ async function loadFatura(){
     const edgeHtml = edgeTxsFiltered.length ? `
       <div style="margin-top:14px;padding:10px;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.2);border-radius:8px">
         <div style="font-size:11px;font-weight:600;color:var(--yellow);margin-bottom:8px">⚠ ${edgeTxs.length} lançamento(s) próximos ao fechamento — verifique se pertencem a esta fatura ou à anterior/próxima</div>
-        ${edgeTxsFiltered.map(t=>`<div id="edgerow-${t.id}" style="display:flex;align-items:center;gap:8px;font-size:12px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.04);${t.reconciled?'opacity:.4;text-decoration:line-through':''}"><input type="checkbox" ${t.reconciled?'checked':''} onchange="toggleReconcile(${t.id},this.checked)" style="width:14px;height:14px;accent-color:var(--accent)"><span style="color:var(--muted);flex:1">${fmtDate(t.date)} · ${t.payee_display||t.payee}</span><span style="color:${t.type==='income'?'var(--green)':'var(--yellow)'}">${t.type==='income'?'+':'-'}R$ ${fmt(t.amount)}</span></div>`).join('')}
+        ${edgeTxsFiltered.map(t=>`<div id="edgerow-${t.id}" style="display:flex;align-items:center;gap:8px;font-size:12px;padding:4px 0;border-bottom:1px solid rgba(255,255,255,.04);${t.reconciled?'opacity:.4;text-decoration:line-through':''}"><input type="checkbox" ${t.reconciled?'checked':''} onchange="toggleReconcile(${t.id},this.checked)" style="width:14px;height:14px;accent-color:var(--accent)"><span style="color:var(--muted);flex:1">${fmtDate(t.date)} · ${esc(t.payee_display||t.payee)}</span><span style="color:${t.type==='income'?'var(--green)':'var(--yellow)'}">${t.type==='income'?'+':'-'}R$ ${fmt(t.amount)}</span></div>`).join('')}
       </div>` : '';
     if(!txs.length){
       const allTxsList=window._txsData||[];
@@ -657,16 +661,16 @@ async function loadFatura(){
           const rec = t.is_split ? t.allReconciled : t.reconciled;
           const chkIds = (t.is_split && t.ids && t.ids.length) ? t.ids.join(',') : String(t.id);
           const splitBadge = t.is_split
-            ? '<span style="font-size:10px;background:rgba(124,106,247,.15);color:#a78bfa;border-radius:4px;padding:1px 5px;margin-left:4px">split · '+t.lines.join(' + ')+'</span>'
+            ? '<span style="font-size:10px;background:rgba(124,106,247,.15);color:#a78bfa;border-radius:4px;padding:1px 5px;margin-left:4px">split · '+t.lines.map(esc).join(' + ')+'</span>'
             : '';
           const catLabel = t.is_split ? '' : (CLABEL[t.category]||t.category);
-          const memoLabel = (!t.is_split && t.memo) ? ' · '+t.memo.substring(0,35) : '';
+          const memoLabel = (!t.is_split && t.memo) ? ' · '+esc(t.memo.substring(0,35)) : '';
           const div = document.createElement('div');
           div.className = 'txitem' + (rec ? ' reconciled' : '');
           div.innerHTML = '<input type="checkbox" class="txchk"'+(rec?' checked':'')+' data-ids="'+chkIds+'">'
             + '<div class="txbody">'
-            + '<div class="txpayee">'+(t.payee_display||t.payee)+splitBadge+'</div>'
-            + '<div class="txmeta">'+fmtDate(t.date)+(catLabel?' · '+catLabel:'')+memoLabel+'</div>'
+            + '<div class="txpayee">'+esc(t.payee_display||t.payee)+splitBadge+'</div>'
+            + '<div class="txmeta">'+fmtDate(t.date)+(catLabel?' · '+esc(catLabel):'')+memoLabel+'</div>'
             + '</div>'
             + (function(){const v=t.is_split?t.amount:fatVal(t);return v<0?'<div class="txamt" style="color:var(--green)">+R$ '+fmt(Math.abs(v))+'</div>':'<div class="txamt">-R$ '+fmt(v)+'</div>';})();
           return div.outerHTML.replace(
@@ -676,7 +680,7 @@ async function loadFatura(){
         }).join('')+edgeHtml;
     }
     // Show payment section
-    const pagtosHtml = (pagtos||[]).length ? '<div style="margin-bottom:12px;padding:10px 12px;background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.2);border-radius:8px"><div style="font-size:11px;font-weight:600;color:var(--green);margin-bottom:6px">✓ PAGAMENTO(S) REGISTRADO(S)</div>'+(pagtos||[]).map(p=>'<div style="display:flex;justify-content:space-between;font-size:13px;padding:3px 0"><span>'+fmtDate(p.date)+' · '+(p.memo||p.payee)+'</span><span style="color:var(--green);font-weight:600">+R$ '+fmt(p.amount)+'</span></div>').join('')+'</div>' : '';
+    const pagtosHtml = (pagtos||[]).length ? '<div style="margin-bottom:12px;padding:10px 12px;background:rgba(52,211,153,.08);border:1px solid rgba(52,211,153,.2);border-radius:8px"><div style="font-size:11px;font-weight:600;color:var(--green);margin-bottom:6px">✓ PAGAMENTO(S) REGISTRADO(S)</div>'+(pagtos||[]).map(p=>'<div style="display:flex;justify-content:space-between;font-size:13px;padding:3px 0"><span>'+fmtDate(p.date)+' · '+esc(p.memo||p.payee)+'</span><span style="color:var(--green);font-weight:600">+R$ '+fmt(p.amount)+'</span></div>').join('')+'</div>' : '';
     document.getElementById('pagtosBox').innerHTML = pagtosHtml;
     window._txsData=txs;
     window._pagtos=pagtos||[];
@@ -692,7 +696,7 @@ async function loadFatura(){
       window.renderTxList(sorted);
     };
   } catch(e) {
-    document.getElementById('faturaTxs').innerHTML=`<div style="color:var(--red);padding:10px">Erro: ${e.message}</div>`;
+    document.getElementById('faturaTxs').innerHTML=`<div style="color:var(--red);padding:10px">Erro: ${esc(e.message)}</div>`;
   }
 }
 
@@ -773,7 +777,7 @@ function openPagamento(){
   document.getElementById('pagMemo').value='Pagamento fatura '+(cartaoPag?.nome||curCartao)+(ym?', ref. '+fmtMo(ym):'');
   // Populate conta options from loaded cartoes (non-credit accounts)
   const pagContaSel=document.getElementById('pagConta');
-  pagContaSel.innerHTML=cartoes.filter(cc=>cc.tipo!=='cartao').map(cc=>`<option value="${cc.id}">${cc.nome}</option>`).join('')
+  pagContaSel.innerHTML=cartoes.filter(cc=>cc.tipo!=='cartao').map(cc=>`<option value="${esc(cc.id)}">${esc(cc.nome)}</option>`).join('')
     ||'<option value="santander-cc">Santander CC</option>';
   document.getElementById('pagModal').classList.add('open');
 }

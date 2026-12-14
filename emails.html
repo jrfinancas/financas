@@ -156,7 +156,7 @@ document.addEventListener('focusout',function(e){
 <div class="toast" id="toast"></div>
 
 <script>
-var APP_VERSION='v2026.12.13-a';
+var APP_VERSION='v2026.12.14-a';
 document.addEventListener('DOMContentLoaded',function(){
   var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;
   // Esta tela não tinha login próprio; o auth.js injeta o dele.
@@ -518,7 +518,7 @@ async function checkEmails() {
       renderEmails(data.emails);
     }
   } catch(e) {
-    document.getElementById('results').innerHTML = '<div class="empty" style="color:var(--red)">\u26a0 Erro: '+e.message+'</div>';
+    document.getElementById('results').innerHTML = '<div class="empty" style="color:var(--red)">\u26a0 Erro: '+esc(e.message)+'</div>';
   } finally {
     btn.disabled = false; btn.textContent = '\ud83d\udceb Verificar Emails Agora';
   }
@@ -534,6 +534,8 @@ function esc(v){
     .replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;')
     .replace(/"/g,'&quot;').replace(/'/g,'&#39;');
 }
+// Regra 7: argumento de onclick vira string JS dentro do atributo.
+function jsa(v){ return esc(JSON.stringify(v==null?'':String(v))); }
 
 function renderEmails(emails) {
   var el = document.getElementById('results');
@@ -602,7 +604,7 @@ async function getSuggestion(idx) {
     if (sug && sug.error) throw new Error(sug.error);
     renderSuggestion(idx, sug, email);
   } catch(e) {
-    sugDiv.innerHTML = '<div style="color:var(--red);font-size:13px">\u26a0 '+e.message+'</div>'
+    sugDiv.innerHTML = '<div style="color:var(--red);font-size:13px">\u26a0 '+esc(e.message)+'</div>'
       + '<button style="width:100%;margin-top:8px;padding:8px;background:rgba(79,142,247,.1);border:1px solid rgba(79,142,247,.2);border-radius:8px;color:var(--accent);font-size:12px;cursor:pointer" onclick="getSuggestion('+idx+')">Tentar de novo</button>';
   }
 }
@@ -610,7 +612,7 @@ async function getSuggestion(idx) {
 function renderSuggestion(idx, sug, email) {
   var today = new Date().toISOString().slice(0,10);
   function optsOf(arr){ return arr.map(function(c){
-    return '<option value="'+c[0]+'"'+(c[0]===sug.category?' selected':'')+'>'+c[1]+'</option>'; }).join(''); }
+    return '<option value="'+esc(c[0])+'"'+(c[0]===sug.category?' selected':'')+'>'+esc(c[1])+'</option>'; }).join(''); }
   var catOpts = '<option value="">Selecionar...</option>'
     + '<optgroup label="Despesas">'+optsOf(DESP_CATS)+'</optgroup>'
     + '<optgroup label="Receitas">'+optsOf(RECE_CATS)+'</optgroup>';
@@ -619,8 +621,8 @@ function renderSuggestion(idx, sug, email) {
   var cardInfo = acctFromEmail(sug, email);
   var acctSel = (cardInfo && cardInfo.acct) ? cardInfo.acct : (sug.account||'santander-cc');
   var cardNote = cardInfo ? (cardInfo.acct
-      ? '<div style="grid-column:1/-1;font-size:11px;color:var(--green)">💳 Cartão final '+cardInfo.last4+' → conta preenchida automaticamente</div>'
-      : '<div style="grid-column:1/-1;font-size:11px;color:var(--yellow)">💳 Cartão final '+cardInfo.last4+' não está mapeado — confira a conta</div>') : '';
+      ? '<div style="grid-column:1/-1;font-size:11px;color:var(--green)">💳 Cartão final '+esc(cardInfo.last4)+' → conta preenchida automaticamente</div>'
+      : '<div style="grid-column:1/-1;font-size:11px;color:var(--yellow)">💳 Cartão final '+esc(cardInfo.last4)+' não está mapeado — confira a conta</div>') : '';
   var acctOpts = accts.map(function(a){
     return '<option value="'+a[0]+'"'+(a[0]===acctSel?' selected':'')+'>'+a[1]+'</option>';
   }).join('');
@@ -631,7 +633,7 @@ function renderSuggestion(idx, sug, email) {
   var abreFX = !!moeda;
   var curs = ['USD','EUR','GBP','ARS','MXN','CLP','CHF','CAD','AUD','JPY'];
   if (moeda && curs.indexOf(moeda)<0) curs.unshift(moeda);
-  var fxOpts = curs.map(function(c){ return '<option value="'+c+'"'+(c===moeda?' selected':'')+'>'+c+'</option>'; }).join('');
+  var fxOpts = curs.map(function(c){ return '<option value="'+esc(c)+'"'+(c===moeda?' selected':'')+'>'+esc(c)+'</option>'; }).join('');
   var fxBadge =
      '<div style="grid-column:1/-1">'
     +  '<label style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--muted);cursor:pointer">'
@@ -640,8 +642,8 @@ function renderSuggestion(idx, sug, email) {
     +  '<div id="sf_fxbox'+idx+'" style="display:'+(abreFX?'block':'none')+';margin-top:8px;background:rgba(124,106,247,.08);border:1px solid rgba(124,106,247,.2);border-radius:8px;padding:10px">'
     +    '<div style="display:grid;grid-template-columns:80px 1fr 1fr;gap:8px">'
     +      '<div><label style="font-size:10px;color:var(--muted)">Moeda</label><select id="sf_fxc'+idx+'" onchange="calcFXEmail('+idx+')" style="width:100%">'+fxOpts+'</select></div>'
-    +      '<div><label style="font-size:10px;color:var(--muted)">Valor na moeda</label><input type="number" step="0.01" id="sf_fxa'+idx+'" value="'+vOrig+'" oninput="calcFXEmail('+idx+')" style="width:100%"></div>'
-    +      '<div><label style="font-size:10px;color:var(--muted)">Cotação R$</label><input type="number" step="0.0001" id="sf_fxr'+idx+'" value="'+cot+'" oninput="calcFXEmail('+idx+')" style="width:100%"></div>'
+    +      '<div><label style="font-size:10px;color:var(--muted)">Valor na moeda</label><input type="number" step="0.01" id="sf_fxa'+idx+'" value="'+esc(vOrig)+'" oninput="calcFXEmail('+idx+')" style="width:100%"></div>'
+    +      '<div><label style="font-size:10px;color:var(--muted)">Cotação R$</label><input type="number" step="0.0001" id="sf_fxr'+idx+'" value="'+esc(cot)+'" oninput="calcFXEmail('+idx+')" style="width:100%"></div>'
     +    '</div>'
     +    '<div style="display:flex;align-items:center;gap:12px;margin-top:8px;flex-wrap:wrap">'
     +      '<label id="sf_fxilbl'+idx+'" style="font-size:11px;display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" id="sf_fxi'+idx+'" onchange="calcFXEmail('+idx+')"> IOF 3,5%</label>'
@@ -659,8 +661,8 @@ function renderSuggestion(idx, sug, email) {
     +'<div class="sug-grid">'
     +fxBadge
     +'<div class="sug-field full"><label>Fornecedor</label><input type="text" id="sf_p'+idx+'" list="jrPayeeList" data-orig="'+esc(sug.payee||'')+'" value="'+esc(sug.payee||'')+'" oninput="this.dataset.edited=1;notaFornecedor('+idx+')" onchange="aplicaRegraEmail('+idx+')"><div id="sf_pn'+idx+'" style="font-size:11px;margin-top:4px"></div><div id="sf_rg'+idx+'" style="font-size:11px;margin-top:2px;display:none"></div></div>'
-    +'<div class="sug-field"><label>Valor R$ <span style="font-size:10px;color:var(--muted)">total</span></label><input type="number" step="0.01" id="sf_a'+idx+'" value="'+(sug.amount||'')+'" oninput="prevInstEmail('+idx+')"></div>'
-    +'<div class="sug-field"><label>Data</label><input type="date" id="sf_d'+idx+'" value="'+(sug.date||today)+'"></div>'
+    +'<div class="sug-field"><label>Valor R$ <span style="font-size:10px;color:var(--muted)">total</span></label><input type="number" step="0.01" id="sf_a'+idx+'" value="'+esc(sug.amount||'')+'" oninput="prevInstEmail('+idx+')"></div>'
+    +'<div class="sug-field"><label>Data</label><input type="date" id="sf_d'+idx+'" value="'+esc(sug.date||today)+'"></div>'
     +cardNote
     +'<div class="sug-field full"><label>Conta</label><select id="sf_ac'+idx+'" onchange="onAcctFX('+idx+')">'+acctOpts+'</select></div>'
     +'<div class="sug-field full"><label>Categoria <span id="sf_tag'+idx+'" style="font-size:10px;border-radius:4px;padding:1px 6px;margin-left:4px"></span></label><select id="sf_c'+idx+'" onchange="fillSubEmail('+idx+')">'+catOpts+'</select></div>'
@@ -680,8 +682,8 @@ function renderSuggestion(idx, sug, email) {
     +'<div class="sug-field full"><label>Observa\u00e7\u00e3o</label><input type="text" id="sf_m'+idx+'" value="'+esc(sug.memo||'')+'"></div>'
     +'</div>'
     +'<div class="sug-actions">'
-    +'<button class="btn-ok" onclick="approve('+idx+',\''+email.message_id+'\')">\u2713 Confirmar</button>'
-    +'<button class="btn-skip" onclick="skip('+idx+',\''+email.message_id+'\')">Ignorar</button>'
+    +'<button class="btn-ok" onclick="approve('+idx+','+jsa(email.message_id)+')">\u2713 Confirmar</button>'
+    +'<button class="btn-skip" onclick="skip('+idx+','+jsa(email.message_id)+')">Ignorar</button>'
     +'</div>'
     +'</div>';
   fillSubEmail(idx, sug.subcategory||'');

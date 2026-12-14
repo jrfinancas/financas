@@ -160,7 +160,7 @@ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6
 const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json','Prefer':'return=representation'};
-const APP_VERSION='v2026.10.17-c';
+const APP_VERSION='v2026.12.14-a';
 
 async function sbGet(t, q='') {
   // A API devolve no MAXIMO 1000 linhas por chamada e ignora limit=5000.
@@ -202,6 +202,7 @@ async function sbDel(t,id){const r=await fetch(`${SB}/rest/v1/${t}?id=eq.${id}`,
 
 function toast(msg,bg,col){const t=document.getElementById('toast');t.textContent=msg;t.style.background=bg||'var(--green)';t.style.color=col||'#0d0f14';t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3500);}
 function esc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function jsa(v){return esc(JSON.stringify(v==null?'':String(v)));}
 
 // MESMA regra do lancamentos.html: tira o acento ANTES de trocar por
 // underline. 'Vestuário' -> 'vestuario', nao 'vestu_rio'.
@@ -245,7 +246,7 @@ function render(){
     const aberta=!!abertas[c.categoria];
     const ded=todas.filter(s=>s.dedutivel).length;
     return '<div class="cat'+(c.ativo?'':' off')+'">'
-      + '<div class="cat-head" onclick="abrir(\''+c.categoria+'\')">'
+      + '<div class="cat-head" onclick="abrir('+jsa(c.categoria)+')">'
       +   '<span style="color:var(--muted);font-size:11px;width:9px">'+(aberta?'▾':'▸')+'</span>'
       +   '<span class="cat-nome">'+esc(c.rotulo)+'</span>'
       +   '<span class="badge '+(c.tipo==='income'?'b-inc':'b-exp')+'">'+(c.tipo==='income'?'receita':'despesa')+'</span>'
@@ -266,8 +267,8 @@ function render(){
                 ? subs.map(linhaSub).join('')
                 : '<div class="nota" style="padding:9px 0">Sem subcategoria'+(todas.length?' ativa':'')+'.</div>')
             + '<div class="addsub">'
-            +   '<input type="text" class="fi" id="ns_'+c.categoria+'" placeholder="Nova subcategoria" onkeydown="if(event.key===\'Enter\')criarSub(\''+c.categoria+'\')">'
-            +   '<button onclick="criarSub(\''+c.categoria+'\')">Adicionar</button>'
+            +   '<input type="text" class="fi" id="ns_'+esc(c.categoria)+'" placeholder="Nova subcategoria" onkeydown="if(event.key===\'Enter\')criarSub('+jsa(c.categoria)+')">'
+            +   '<button onclick="criarSub('+jsa(c.categoria)+')">Adicionar</button>'
             + '</div>'
             + '<div style="margin-top:10px;text-align:right">'
             +   '<button class="ico del" style="width:auto;padding:0 12px" title="Apagar categoria" onclick="apagar('+c.id+')">🗑 apagar categoria</button>'

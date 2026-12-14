@@ -293,6 +293,10 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 
 <script>
 'use strict';
+// Regra 7 (claude/xss-no-payee.md): texto que veio do banco (ou de arquivo/e-mail) nunca vai cru para innerHTML.
+// esc() para texto e atributo; jsa() para argumento de onclick (vira string JS dentro do atributo).
+function esc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function jsa(v){return esc(JSON.stringify(v==null?'':String(v)));}
 const SB='https://tggtktjblunlbsjbhlls.supabase.co';
 const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRnZ3RrdGpibHVubGJzamJobGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyODM0MTksImV4cCI6MjA5MTg1OTQxOX0.POdSpd63K5WfCoLWn0LwqSm5SFRTOSEukLGRExCrP_o';
 // SBH com getter: todo call site existente (headers:SBH e {...SBH}) passa a
@@ -302,7 +306,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.14-a';
+const APP_VERSION='v2026.12.14-b';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Chamada ao Supabase com erro legivel ----------
@@ -348,7 +352,7 @@ function mostrarErroFin(e){
   const msg=(e && e.message) ? e.message : String(e);
   const el=document.getElementById('fPrev');
   if(el) el.innerHTML='<div style="color:var(--red);font-weight:600;margin-bottom:4px">✕ Não salvou</div>'
-    +'<div style="color:var(--red)">'+msg.replace(/</g,'&lt;')+'</div>'
+    +'<div style="color:var(--red)">'+esc(msg)+'</div>'
     +'<div class="sub" style="margin-top:6px">Nada ficou gravado pela metade. Corrija e clique em criar de novo.</div>';
   toast('✕ Não salvou — veja o detalhe no formulário','var(--red)','white');
 }
@@ -531,7 +535,7 @@ async function carregar(){
     PARCS = await sbGet('parcelas','order=numero.asc&limit=5000');
     if(!CONTAS.length) CONTAS = await sbGet('contas','select=id,nome,tipo,data_base&order=ordem.asc');
     render();
-  }catch(e){ document.getElementById('lista').innerHTML='<div class="card" style="color:var(--red)">Erro: '+e.message+'</div>'; }
+  }catch(e){ document.getElementById('lista').innerHTML='<div class="card" style="color:var(--red)">Erro: '+esc(e.message)+'</div>'; }
 }
 
 // ---------- Tabela de amortizacao ----------
@@ -618,7 +622,7 @@ function simular(){
     +'Próxima parcela: <b>R$ '+fmt(rest[0].valor_previsto)+'</b> · última: <b>R$ '+fmt(rest[rest.length-1].valor_previsto)+'</b><br>'
     +'Juros a pagar: <b>R$ '+fmt(totJ)+'</b> · total a desembolsar: <b>R$ '+fmt(totP)+'</b><br>'
     +'<span class="sub">'+c.prazo+' parcelas · '+(c.sistema==='sac'?'SAC':'Price')+' · '+c.taxaAnual+'% a.a.'
-    +(c.indexador?' + '+c.indexador.toUpperCase():'')
+    +(c.indexador?' + '+esc(c.indexador.toUpperCase()):'')
     +(and&&saldoReal? ' · recalibrado pelo saldo de R$ '+fmt(saldoReal):'')+'</span>';
   return t;
 }
@@ -671,7 +675,7 @@ function toggleForm(){
     document.getElementById('fData').value=TODAY;
     const sc=document.getElementById('fConta');
     if(!sc.options.length) sc.innerHTML='<option value="">(não lançar no caixa)</option>'+
-      CONTAS.filter(c=>c.tipo!=='cartao').map(c=>'<option value="'+c.id+'">'+c.nome+'</option>').join('');
+      CONTAS.filter(c=>c.tipo!=='cartao').map(c=>'<option value="'+esc(c.id)+'">'+esc(c.nome)+'</option>').join('');
   }
 }
 
@@ -702,9 +706,9 @@ function render(){
     const mostrar = aberto ? ps : ps.filter(p=>!p.pago).slice(0,6);
     return '<div class="card">'
       +'<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;flex-wrap:wrap">'
-      +'<div><div style="font-size:15px;font-weight:600">'+f.nome+'</div>'
-      +'<div class="sub">'+(f.instituicao||'')+' · '+(f.sistema==='sac'?'SAC':'Price')+' · '+f.taxa_anual+'% a.a.'
-      +(f.indexador?' + '+f.indexador.toUpperCase():'')+' · '+f.prazo_meses+'x'
+      +'<div><div style="font-size:15px;font-weight:600">'+esc(f.nome)+'</div>'
+      +'<div class="sub">'+esc(f.instituicao||'')+' · '+(f.sistema==='sac'?'SAC':'Price')+' · '+esc(f.taxa_anual)+'% a.a.'
+      +(f.indexador?' + '+esc(f.indexador.toUpperCase()):'')+' · '+esc(f.prazo_meses)+'x'
       +(mipDe(f)? ' · MIP '+mipDe(f).toFixed(4).replace('.',',')+'%' : '')
       +((+f.seguro_mensal)? ' · seguro fixo R$ '+fmt(f.seguro_mensal) : '')+'</div></div>'
       +'<div style="text-align:right"><div class="sub">saldo devedor</div>'
@@ -771,7 +775,7 @@ function abrirEvento(finId, tipo){
   document.getElementById('evContaBox').style.display = tipo==='amortizacao' ? '' : 'none';
   const sc=document.getElementById('evConta');
   sc.innerHTML='<option value="">(não lançar no caixa)</option>'+
-    CONTAS.filter(c=>c.tipo!=='cartao').map(c=>'<option value="'+c.id+'"'+(c.id===_evFin.conta_id?' selected':'')+'>'+c.nome+'</option>').join('');
+    CONTAS.filter(c=>c.tipo!=='cartao').map(c=>'<option value="'+esc(c.id)+'"'+(c.id===_evFin.conta_id?' selected':'')+'>'+esc(c.nome)+'</option>').join('');
   calcEvento();
   document.getElementById('evModal').style.display='flex';
 }
@@ -1033,7 +1037,7 @@ function calcPag(){
        ? '<span style="color:var(--green)">As quatro partes somam o valor pago ✓</span>'
        : '<span style="color:var(--yellow)">As quatro partes somam R$ '+fmt(soma)
          +' — '+(dif>0?'R$ '+fmt(dif)+' a mais':'faltam R$ '+fmt(-dif))+' para o valor pago de R$ '+fmt(q.pago)+'</span>')
-    +'<br>Debitado de: <b>'+conta+'</b>'
+    +'<br>Debitado de: <b>'+esc(conta)+'</b>'
     +'<br><span class="sub">Saldo: R$ '+fmt(ant)+' → R$ '+fmt(q.saldo)+'</span>'
     +(idx!==null? '<br><span class="sub">Índice do mês implícito: '+idx.toFixed(6).replace('.',',')
        +(idx<0.98||idx>1.05? ' — <span style="color:var(--yellow)">fora do esperado, confira os valores</span>':'')+'</span>':'')

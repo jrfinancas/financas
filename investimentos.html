@@ -386,6 +386,10 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 
 <script>
 'use strict';
+// Regra 7 (claude/xss-no-payee.md): texto que veio do banco (ou de arquivo/e-mail) nunca vai cru para innerHTML.
+// esc() para texto e atributo; jsa() para argumento de onclick (vira string JS dentro do atributo).
+function esc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function jsa(v){return esc(JSON.stringify(v==null?'':String(v)));}
 // ============================================================
 // DINHEIRO — um unico parser e um unico formatador
 // Bug que isso corrige: parseFloat('1.000,00'.replace(',','.')) === 1
@@ -434,7 +438,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.14-a';
+const APP_VERSION='v2026.12.14-b';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -679,7 +683,7 @@ async function carregar(){
     MOVS      = await sbGet('movimentos','select=id,ativo_id,data,tipo,valor,ganho,custo_baixado,conta_id,memo&order=data.asc&limit=2000');
     render();
   }catch(e){
-    document.getElementById('carteiras').innerHTML='<div class="card" style="color:var(--red)">Erro ao carregar: '+e.message+'</div>';
+    document.getElementById('carteiras').innerHTML='<div class="card" style="color:var(--red)">Erro ao carregar: '+esc(e.message)+'</div>';
   }
 }
 
@@ -712,8 +716,8 @@ function render(){
     const cu=its.reduce((s,a)=>s+ +(a.custo_total||0),0);
     const gg=v-cu;
     return '<div class="card">'
-      +'<div class="cart-hd"><div><span class="cart-nome">'+c.nome+'</span>'
-      +'<span class="at-sub" style="margin-left:8px">'+its.length+' ativos · '+(c.instituicao||'')+'</span></div>'
+      +'<div class="cart-hd"><div><span class="cart-nome">'+esc(c.nome)+'</span>'
+      +'<span class="at-sub" style="margin-left:8px">'+its.length+' ativos · '+esc(c.instituicao||'')+'</span></div>'
       +'<div style="text-align:right"><div style="font-family:\'DM Serif Display\',serif;font-size:18px">R$ '+fmt(v)+'</div>'
       +'<div class="at-sub" style="color:'+(gg>=0?'var(--green)':'var(--red)')+'">'+(gg>=0?'+':'−')+' R$ '+fmt(Math.abs(gg))+' ('+(cu?(gg/cu*100).toFixed(1).replace('.',','):'0')+'%)</div></div></div>'
       +'<div class="at-hd"><div>Ativo</div><div>Valor hoje</div><div class="hide-s">1 mês</div><div class="hide-l">3 meses</div><div class="hide-l">No ano</div><div class="hide-m">12 meses</div><div class="hide-m">% a.a.</div></div>'
@@ -721,16 +725,16 @@ function render(){
           const auto=AUTO_TIPOS[a.tipo];
           return '<div class="at-row">'
             +'<div class="at-nome"><div class="at-top">'
-            +'<span class="at-txt" title="'+esc3(a.nome)+'">'+a.nome+'</span>'
+            +'<span class="at-txt" title="'+esc(a.nome)+'">'+esc(a.nome)+'</span>'
             +'<span class="at-acoes">'
             +'<span onclick="abrirResgate('+a.id+')" title="Registrar resgate" style="cursor:pointer;color:var(--muted);font-size:11px;padding:0 3px">↩</span>'
             +(a.paga_cupom?'<span onclick="abrirCupom('+a.id+')" title="Registrar cupom/juros recebidos" style="cursor:pointer;color:var(--green);font-size:11px;padding:0 3px">💰</span>':'')
             +'<span onclick="abrirAjuste('+a.id+')" title="Informar valor de mercado" style="cursor:pointer;color:var(--muted);font-size:11px;padding:0 3px">✎</span>'
             +'<span onclick="abrirMovs('+a.id+')" title="Histórico de movimentos" style="cursor:pointer;color:var(--muted);font-size:11px;padding:0 3px">☰</span>'
             +'</span></div>'
-            +'<div class="at-sub trunc">'+tipoLabel(a.tipo)+(a.ticker?' · '+a.ticker:'')
-            +(remunDe(a)?' · '+remunDe(a):'')+(a.vencimento?' · vence '+fmtDate(a.vencimento):'')
-            +(a.paga_cupom?' · <span style="color:var(--green)">cupom '+(a.periodicidade||'')+'</span>':'')
+            +'<div class="at-sub trunc">'+esc(tipoLabel(a.tipo))+(a.ticker?' · '+esc(a.ticker):'')
+            +(remunDe(a)?' · '+esc(remunDe(a)):'')+(a.vencimento?' · vence '+fmtDate(a.vencimento):'')
+            +(a.paga_cupom?' · <span style="color:var(--green)">cupom '+esc(a.periodicidade||'')+'</span>':'')
             +(a.data_compra?' · desde '+fmtDate(a.data_compra):'')
             +'<span class="tag '+(auto&&!a.paga_cupom&&!a.preco_manual?'auto':'man')+'">'+(auto&&!a.paga_cupom&&!a.preco_manual?'auto':'manual')+'</span></div></div>'
             +'<div class="at-num"><div>R$ '+fmt(a.valor_atual)+'</div><div class="at-sub">'+(a.quantidade?(+a.quantidade).toLocaleString('pt-BR',{maximumFractionDigits:2}):'')+'</div></div>'
@@ -770,10 +774,10 @@ async function prepForm(){
   const sc=document.getElementById('apConta');
   if(sc && !sc.options.length){
     sc.innerHTML='<option value="">(não lançar no caixa)</option>'+
-      CONTAS.filter(c=>c.tipo!=='cartao').map(c=>'<option value="'+c.id+'">'+c.nome+'</option>').join('');
+      CONTAS.filter(c=>c.tipo!=='cartao').map(c=>'<option value="'+esc(c.id)+'">'+esc(c.nome)+'</option>').join('');
   }
   const cc=document.getElementById('apCart');
-  if(cc && !cc.options.length) cc.innerHTML=CARTEIRAS.map(c=>'<option value="'+c.id+'">'+c.nome+'</option>').join('');
+  if(cc && !cc.options.length) cc.innerHTML=CARTEIRAS.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.nome)+'</option>').join('');
   atualizaListaAtivos();
   document.getElementById('apCart').onchange=atualizaListaAtivos;
 }
@@ -781,7 +785,7 @@ function atualizaListaAtivos(){
   const cart=document.getElementById('apCart').value;
   const sel=document.getElementById('apAtivo');
   sel.innerHTML='<option value="">— novo ativo —</option>'+
-    ATIVOS.filter(a=>a.carteira_id===cart).map(a=>'<option value="'+a.id+'">'+a.nome+'</option>').join('');
+    ATIVOS.filter(a=>a.carteira_id===cart).map(a=>'<option value="'+esc(a.id)+'">'+esc(a.nome)+'</option>').join('');
   onAtivoSel();
 }
 function onAtivoSel(){
@@ -911,8 +915,6 @@ let _cpAtivo=null;
 //    campos de resgate sem errar exigiria um historico que nao existe;
 //    melhor avisar e deixar o ✎ Ajuste corrigir do que quebrar calado.
 let _mvAtivo=null, _mvAlvo=null, _mvCaixa=[];
-const esc3 = v => String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;')
-                   .replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const escMv = v => String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const rotuloMov = t => ({cupom:'Cupom / juros', resgate_total:'Resgate total',
                          resgate_parcial:'Resgate parcial'})[t] || t;
@@ -937,7 +939,7 @@ function pintaMovs(){
     ? ms.map(m=>
         '<div style="display:flex;align-items:flex-start;gap:10px;padding:9px 0;border-bottom:1px solid var(--border)">'
         +'<div style="flex:1;min-width:0">'
-          +'<div><b>'+rotuloMov(m.tipo)+'</b> <span class="at-sub">· '+fmtDate(m.data)+'</span></div>'
+          +'<div><b>'+esc(rotuloMov(m.tipo))+'</b> <span class="at-sub">· '+fmtDate(m.data)+'</span></div>'
           +(m.memo?'<div class="at-sub" style="word-break:break-word">'+escMv(m.memo)+'</div>':'')
         +'</div>'
         +'<div style="text-align:right;white-space:nowrap">R$ '+fmt(m.valor)
@@ -983,14 +985,14 @@ async function pedeExcluirMov(id){
 
   _mvCaixa=achados;
   cx.innerHTML =
-    '<div style="margin-bottom:8px">Excluir <b>'+rotuloMov(m.tipo)+'</b> de '+fmtDate(m.data)
+    '<div style="margin-bottom:8px">Excluir <b>'+esc(rotuloMov(m.tipo))+'</b> de '+fmtDate(m.data)
       +' — R$ '+fmt(m.valor)+'?</div>'
     +(erro?'<div style="color:var(--red)">Não consegui procurar os lançamentos de caixa: '+escMv(erro)+'</div>':'')
     +(achados.length
       ? '<div class="at-sub" style="margin:8px 0 4px">Lançamentos de caixa '
          +(exato?'ligados a este registro':'que <b>parecem</b> ser deste registro — confira antes de marcar')+':</div>'
         +achados.map(t=>'<label style="display:flex;gap:8px;align-items:center;padding:4px 0;cursor:pointer">'
-          +'<input type="checkbox" class="mvCx" value="'+t.id+'"'+(exato?' checked':'')+'>'
+          +'<input type="checkbox" class="mvCx" value="'+esc(t.id)+'"'+(exato?' checked':'')+'>'
           +'<span style="flex:1">'+escMv(t.payee||'—')+' <span class="at-sub">· '+fmtDate(t.date)+'</span></span>'
           +'<span style="color:'+(t.type==='income'?'var(--green)':'var(--red)')+'">'
           +(t.type==='income'?'+':'−')+' R$ '+fmt(t.amount)+'</span></label>').join('')
@@ -1029,7 +1031,7 @@ function abrirCupom(id){
   ['cpValor','cpIR','cpNovoValor'].forEach(i=>document.getElementById(i).value='');
   prepForm().then(()=>{
     document.getElementById('cpConta').innerHTML='<option value="">(não lançar no caixa)</option>'+
-      CONTAS.filter(c=>c.tipo!=='cartao').map(c=>'<option value="'+c.id+'">'+c.nome+'</option>').join('');
+      CONTAS.filter(c=>c.tipo!=='cartao').map(c=>'<option value="'+esc(c.id)+'">'+esc(c.nome)+'</option>').join('');
   });
   calcCupom();
   document.getElementById('cupomModal').style.display='flex';
@@ -1216,7 +1218,7 @@ function abrirResgate(id){
   prepForm().then(()=>{
     const sc=document.getElementById('rgConta');
     sc.innerHTML='<option value="">(não lançar no caixa)</option>'+
-      CONTAS.filter(c=>c.tipo!=='cartao').map(c=>'<option value="'+c.id+'">'+c.nome+'</option>').join('');
+      CONTAS.filter(c=>c.tipo!=='cartao').map(c=>'<option value="'+esc(c.id)+'">'+esc(c.nome)+'</option>').join('');
   });
   calcResg();
   document.getElementById('resgModal').style.display='flex';
@@ -1360,7 +1362,7 @@ async function atualizarPrecos(){
     log('Buscando índices no Banco Central...');
     const [selic,cdiDia,ipca,tr]=await Promise.all([serieBCB(432),serieBCB(12),serieBCB(433),serieBCB(226)]);
     const cdiAno = cdiDia!=null ? (Math.pow(1+cdiDia/100,252)-1)*100 : null;
-    log('Selic '+(selic??'?')+'% · CDI '+(cdiAno?cdiAno.toFixed(2):'?')+'% a.a. · IPCA '+(ipca??'?')+'%/mês · TR '+(tr??0)+'%','var(--muted)');
+    log(esc('Selic '+(selic??'?')+'% · CDI '+(cdiAno?cdiAno.toFixed(2):'?')+'% a.a. · IPCA '+(ipca??'?')+'%/mês · TR '+(tr??0)+'%'),'var(--muted)');
 
     log('Buscando preços oficiais do Tesouro Direto...');
     let td=null;
@@ -1368,11 +1370,11 @@ async function atualizarPrecos(){
       const rt=await fetch(SB+'/functions/v1/tesouro-precos',{headers:SBH});
       td=await rt.json();
       if(td.error) throw new Error(td.error);
-      log('Tesouro: '+td.total+' títulos, preços de '+fmtDate(td.data_base),'var(--muted)');
-    }catch(e){ log('⚠ Tesouro indisponível ('+e.message+') — usando estimativa','var(--yellow)'); }
+      log(esc('Tesouro: '+td.total+' títulos, preços de '+fmtDate(td.data_base)),'var(--muted)');
+    }catch(e){ log('⚠ Tesouro indisponível ('+esc(e.message)+') — usando estimativa','var(--yellow)'); }
 
     const tks=[...new Set(ATIVOS.filter(a=>a.ticker).map(a=>a.ticker))];
-    if(tks.length) log('Buscando cotações: '+tks.join(', '));
+    if(tks.length) log('Buscando cotações: '+esc(tks.join(', ')));
     const precos=await cotacoesB3(tks);
 
     let n=0, upd=[], pulados=0;
@@ -1394,7 +1396,7 @@ async function atualizarPrecos(){
       if(novo && Math.abs(novo-(+a.valor_atual||0))>0.01){
         upd.push({id:a.id, valor_atual:novo, preco_unit:a.quantidade?+(novo/a.quantidade).toFixed(6):a.preco_unit});
         const dif=novo-(+a.valor_atual||0);
-        log('• '+a.nome.slice(0,40)+' → R$ '+fmt(novo)+' <span style="color:'+(dif>=0?'var(--green)':'var(--red)')+'">('+(dif>=0?'+':'')+fmt(dif)+')</span> <span class="at-sub">'+origem+'</span>');
+        log('• '+esc(a.nome.slice(0,40))+' → R$ '+fmt(novo)+' <span style="color:'+(dif>=0?'var(--green)':'var(--red)')+'">('+(dif>=0?'+':'')+fmt(dif)+')</span> <span class="at-sub">'+esc(origem)+'</span>');
         n++;
       }
     }
@@ -1408,7 +1410,7 @@ async function atualizarPrecos(){
       log('✓ '+n+' ativos atualizados e posição do dia registrada.','var(--green)');
       await carregar();
     }
-  }catch(e){ log('✕ Erro: '+e.message,'var(--red)'); }
+  }catch(e){ log('✕ Erro: '+esc(e.message),'var(--red)'); }
   btn.disabled=false; btn.textContent='↻ Atualizar carteira';
 }
 

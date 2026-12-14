@@ -207,6 +207,10 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 <div id="toast"></div>
 
 <script>
+// Regra 7 (claude/xss-no-payee.md): texto que veio do banco (ou de arquivo/e-mail) nunca vai cru para innerHTML.
+// esc() para texto e atributo; jsa() para argumento de onclick (vira string JS dentro do atributo).
+function esc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
+function jsa(v){return esc(JSON.stringify(v==null?'':String(v)));}
 'use strict';
 // ============================================================
 // DINHEIRO — um unico parser e um unico formatador
@@ -258,7 +262,7 @@ const SBH={'apikey':KEY,
 // SALT e AUTH saíram: o PIN local foi substituído por sessão real (auth.js).
 // Restos do esquema antigo são limpos uma vez, para não ficar lixo no aparelho.
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.10.17-c';
+const APP_VERSION='v2026.12.14-a';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -437,7 +441,7 @@ async function mostrarSessao(){
   try{
     const u = await JRAuth.quemSou();
     if(u && u.email){
-      el.innerHTML='<span style="color:var(--green)">●</span> Sessão ativa — <b>'+u.email+'</b>'
+      el.innerHTML='<span style="color:var(--green)">●</span> Sessão ativa — <b>'+esc(u.email)+'</b>'
         +'<div style="color:var(--muted);margin-top:3px">As chamadas ao banco vão com o seu token.'
         +' <a href="#" onclick="loginOutraConta();return false" style="color:var(--accent);text-decoration:none">Sair deste aparelho</a></div>';
       return;
@@ -548,13 +552,13 @@ async function loadContas(){
       const pos=isCartaoTipo ? saldo<=0 : saldo>=0;
       const isCartao=c.tipo==='cartao'||CONTAS_CARTAO.has(c.id);
       return `<div class="conta-card" style="${encerrada?'opacity:.55':''}">
-        <div class="conta-icon" style="background:${c.cor}22">${TIPO_ICONS[c.tipo]||'🏦'}</div>
+        <div class="conta-icon" style="background:${esc(c.cor)}22">${TIPO_ICONS[c.tipo]||'🏦'}</div>
         <div class="conta-body">
-          <div class="conta-nome">${c.nome}</div>
-          <div class="conta-meta"><span class="tipo-badge tipo-${c.tipo}">${TIPO_LABELS[c.tipo]||c.tipo}</span>${c.banco?' · '+c.banco:''}</div>
+          <div class="conta-nome">${esc(c.nome)}</div>
+          <div class="conta-meta"><span class="tipo-badge tipo-${esc(c.tipo)}">${esc(TIPO_LABELS[c.tipo]||c.tipo)}</span>${c.banco?' · '+esc(c.banco):''}</div>
           <div class="conta-acts">
-            <button class="conta-act edit" onclick="editConta('${c.id}')">✎ Editar</button>
-            <button class="conta-act del" onclick="delConta('${c.id}')">✕ Remover</button>
+            <button class="conta-act edit" onclick="editConta(${jsa(c.id)})">✎ Editar</button>
+            <button class="conta-act del" onclick="delConta(${jsa(c.id)})">✕ Remover</button>
           </div>
         </div>
         <div>

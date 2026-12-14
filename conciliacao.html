@@ -219,7 +219,7 @@ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6
 const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json','Prefer':'return=representation'};
-const APP_VERSION='v2026.12.13-a';
+const APP_VERSION='v2026.12.14-a';
 
 // mesmo sbGet paginado das outras telas (teto de 1000 linhas da API)
 async function sbGet(t, q='') {
@@ -898,10 +898,10 @@ function lerArquivo(f){
       `<div class="usub">${linhas.length} lançamentos · extrato de ${fmtDA(de)} a ${fmtDA(ate)}` +
       (PERIODO ? '' : ' <span style="color:var(--yellow)">(período deduzido dos lançamentos)</span>') +
       (PERIODO && ultMov < ate ? ` · último movimento em ${fmtD(ultMov)}` : '') +
-      ` · separador "${sep}"${layout === 'corretora' ? ' · layout de corretora' : ''}</div>` +
+      ` · separador "${esc(sep)}"${layout === 'corretora' ? ' · layout de corretora' : ''}</div>` +
       // quando a data vem ambigua, dizer QUAL leitura foi usada e por que:
       // se a prova estiver errada, o erro tem que ficar visivel
-      (avisoData ? `<div class="usub" style="color:var(--yellow)">Datas lidas como ${avisoData}</div>` : '') +
+      (avisoData ? `<div class="usub" style="color:var(--yellow)">Datas lidas como ${esc(avisoData)}</div>` : '') +
       (saldo && saldo.erros
         ? `<div class="usub" style="color:var(--yellow)">A cadeia de saldos não fecha em ${saldo.erros} de ${saldo.passos} passos` +
           (saldo.primeiro ? ` — o 1º em ${fmtD(saldo.primeiro.data)}: pelo saldo anterior daria ${fmt(saldo.primeiro.esperado)}, o arquivo diz ${fmt(saldo.primeiro.achado)}` : '') +
