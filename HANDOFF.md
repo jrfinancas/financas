@@ -2,6 +2,24 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-14 — Duet: regra nº 7, texto do banco escapado (XSS no payee)
+
+**Feito** (commit 1fba616; 11 telas; revisado pelo Claude no ramo `escape-texto-do-banco` 445373e e aprovado pelo Roberto sem ressalva)
+- Critério da spec `claude/xss-no-payee.md`: todo texto que vem do banco (ou de arquivo/e-mail) e vai para innerHTML passa por `esc()`; argumento de onclick passa por `jsa()` (JSON dentro do atributo, escapado). Varridas as 13 telas; `fornecedores.html` e `index.html` já estavam certas; `auth.js` não foi tocado.
+- Além da lista: ✎ do Histórico (JSON no atributo escapava só a aspa simples), sugestões de `pendentes_claude` em `emails.html` (a função `receber-lancamento` não pede chave), opções de categoria vindas da tabela, histórico de recorrentes puladas em `title`, onclick de `categorias.html` e `contas.html`, log de preços em `investimentos.html` (`esc3` sem uso saiu).
+- Versões: `lancamentos.html` v2026.12.14-c; `financiamentos.html` e `investimentos.html` v2026.12.14-b; `categorias`, `conciliacao`, `contas`, `dashboard`, `emails`, `faturas`, `fluxo`, `importar-quicken` v2026.12.14-a.
+- Testes: jsdom com banco simulado e as cargas da spec, "Casa & Vídeo" e aspas: versão anterior gerava 23 elementos injetados em 6 telas; a nova, zero em todas; valores dos onclick conferidos. Arquivos servidos no site conferidos por SHA-256.
+- Teste no app no ar (14/12, Chrome do Roberto): lançamento de teste, de valor simbólico, em Saúde > Médicos no cartão, com o fornecedor igual à carga da spec. Histórico, Pendentes de comprovante do painel de IR e Faturas mostraram o texto literal; nenhum elemento injetado; título da aba inalterado; o ✎ abriu a edição com o nome exato. Lançamento e fornecedor de teste apagados em seguida (conferido: nenhum resto em transactions, payees e regras_fornecedor).
+- A Conferência por subcategoria do IR mostra só subcategorias, não fornecedores; o fornecedor aparece no bloco de pendentes do mesmo painel.
+- De passagem, para a tarefa do auth.js: uma aba nova abriu destravada sem PIN enquanto outra estava destravada. Os demais itens do teste (trava de 30 min, sair encerra as abas, fechar todas pede PIN) seguem abertos.
+
+**Para o Claude (chat) revisar**
+- Se a regra nº 7 deve ir também para os 2 innerHTML do `auth.js` (ficou fora porque outra tarefa mexia nele).
+- Gráficos do `dashboard.html` não rodaram no teste (Chart.js de CDN); lá só mudou esc() em rótulo e mensagem de erro.
+
+**Aberto**
+- O ramo `escape-texto-do-banco` pode ser apagado.
+
 ## 2026-12-14 — Duet: sessão do app entre abas (auth.js)
 
 **Feito** (commit 55cc290, 15:47 UTC; só `auth.js`, v2026.12.14-b; aprovado pelo Roberto)
