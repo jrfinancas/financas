@@ -2,7 +2,7 @@
    Finanças JR — auth.js
    Sessão única do Supabase, compartilhada por todas as telas.
 
-   AUTH_VERSION: v2026.10.03-f
+   AUTH_VERSION: v2026.12.14-b
 
    O que isso resolve
    ------------------
@@ -34,6 +34,30 @@
    localStorage, então vale enquanto o aparelho é seu. Não são
    equivalentes, e é proposital.
 
+   Sessão entre abas (v2026.12.13-a)
+   ---------------------------------
+   Aba nova do app pega a sessão de uma aba já destravada, pelo
+   BroadcastChannel (ver "sessão compartilhada entre abas"). A renovação
+   do token passa por uma trava do navegador e o token novo é avisado às
+   outras abas, porque o Supabase derruba a sessão se um refresh token já
+   trocado for reusado. Sair numa aba encerra a sessão nas outras.
+
+   ATENÇÃO: o BroadcastChannel vale para a ORIGEM inteira. No GitHub
+   Pages, jrfinancas.github.io é a origem de todo repositório da conta
+   (jrfinancas.github.io/<repo>/). Qualquer página publicada ali pode
+   abrir o canal 'jr_sessao' e receber access token, refresh token e K
+   de uma aba destravada, sem PIN e sem aviso na tela. Por isso esse
+   endereço hospeda SÓ o Finanças JR: nenhum outro Pages na conta
+   jrfinancas, nem página de teste.
+
+   Trava por inatividade (v2026.12.14-a)
+   -------------------------------------
+   Depois de 30 minutos sem uso (clique, toque, tecla ou rolagem em
+   qualquer aba do app), todas as abas esquecem a sessão e recarregam,
+   pedindo PIN ou Face ID. A hora do último uso fica no localStorage
+   (jr_ultimo_uso, só um número). A trava não chama logout: o jr_rt do
+   aparelho continua valendo, e o PIN destrava como sempre.
+
    Migração sem quebrar nada
    -------------------------
    Sem sessão, headers() devolve a chave anon, igual a hoje. As telas
@@ -53,6 +77,10 @@ window.JRAuth = (function () {
   const K_DEV  = 'jr_devkey';   // chave do aparelho (conveniência)
   const K_MAIL = 'jr_mail';     // e-mail, só para preencher o campo
   const K_SESS = 'jr_sessao';   // sessão viva da ABA (sessionStorage)
+  const CANAL  = 'jr_sessao';   // conversa entre abas abertas do app
+  const TRAVA  = 'jr_auth_renova'; // uma aba renova por vez
+  const K_USO  = 'jr_ultimo_uso';  // hora do último uso, em ms (localStorage)
+  const INATIVO_MS = 30 * 60 * 1000; // trava depois de 30 min sem uso
   const ITER   = 210000;
 
   let _access  = null;          // access token: só em memória, nunca no disco
@@ -60,6 +88,7 @@ window.JRAuth = (function () {
   let _refresh = null;          // refresh token em claro, só em memória
   let _K       = null;          // chave de cifragem, só em memória
   let _renovando = null;        // evita renovações simultâneas
+  let _kPronto   = Promise.resolve(); // K restaurado da aba (assíncrono)
 
   /* ---------- utilidades ---------- */
   const enc = new TextEncoder();
@@ -81,10 +110,14 @@ window.JRAuth = (function () {
      zeraria a sessão em memória, obrigando a destravar a cada clique.
      A sessão fica no sessionStorage, que sobrevive à navegação e aos
      recarregamentos DA ABA e é descartado quando a aba fecha.
-     Compromisso assumido: enquanto a aba está aberta, o refresh token
-     fica legível ali. Fechou a aba ou o navegador, exige PIN ou Face ID
-     de novo. O que fica guardado em disco (localStorage) continua
-     cifrado, como antes.                                              */
+     Compromisso assumido: enquanto a aba está aberta, ficam legíveis
+     ali o refresh token e, desde v2026.12.13-a, a chave K. O K é o
+     segredo mais duradouro dos dois: o refresh token troca a cada
+     renovação, o K não troca (só muda ao entrar de novo com e-mail e
+     senha) e decifra o jr_rt do disco. Quem ler o sessionStorage de uma
+     aba destravada leva os dois. Fechou a aba ou o navegador, exige PIN
+     ou Face ID de novo. O que fica guardado em disco (localStorage)
+     continua cifrado, como antes.                                     */
   function ss(k, v) {
     try {
       if (v === undefined) return sessionStorage.getItem(k);
@@ -93,9 +126,17 @@ window.JRAuth = (function () {
     } catch (e) { return null; }
   }
 
-  function salvaSessaoDaAba() {
+  async function salvaSessaoDaAba() {
     if (!_access) return;
-    ss(K_SESS, JSON.stringify({ a: _access, e: _exp, r: _refresh || null }));
+    let k = null;
+    try { if (_K) k = b64(await crypto.subtle.exportKey('raw', _K)); } catch (e) {}
+    ss(K_SESS, JSON.stringify({ a: _access, e: _exp, r: _refresh || null, k }));
+  }
+
+  async function importaK(k) {
+    if (!k) return null;
+    try { return await crypto.subtle.importKey('raw', unb64(k), { name: 'AES-GCM' }, true, ['encrypt', 'decrypt']); }
+    catch (e) { return null; }
   }
 
   function restauraSessaoDaAba() {
@@ -104,9 +145,15 @@ window.JRAuth = (function () {
     try {
       const o = JSON.parse(raw);
       if (!o || !o.a) return false;
+      // Parada há mais de 30 min, ou guardada por versão anterior sem o K
+      // (renovaria sem regravar o jr_rt): descarta e pede PIN uma vez.
+      if (inativo() || !o.k) { ss(K_SESS, null); return false; }
       _access = o.a; _exp = o.e || 0; _refresh = o.r || null;
       // expirado e sem refresh: não serve de nada
       if (!temSessao() && !_refresh) { ss(K_SESS, null); _access=null; _exp=0; return false; }
+      // K volta junto: sem ele, a renovação depois de trocar de tela não
+      // regravava o jr_rt, e o próximo PIN podia cair num token já usado.
+      _kPronto = importaK(o.k).then(k => { if (k && !_K) _K = k; });
       return true;
     } catch (e) { ss(K_SESS, null); return false; }
   }
@@ -159,6 +206,7 @@ window.JRAuth = (function () {
   async function gravaRT() {
     if (!_K || !_refresh) return;
     ls(K_RT, await cifraCom(_K, _refresh));
+    await salvaSessaoDaAba();          // a aba passa a ter o K para as próximas
   }
 
   /* ---------- endpoint de auth ---------- */
@@ -219,19 +267,38 @@ window.JRAuth = (function () {
     _access = null; _refresh = null; _K = null; _exp = 0;
     ls(K_RT, null); ls(K_PIN, null); ls(K_BIO, null); ls(K_DEV, null);
     ss(K_SESS, null);
+    avisa({ t: 'saiu' });
   }
 
+  // O Supabase troca o refresh token a cada renovação e derruba a sessão
+  // inteira se um token já trocado for usado de novo. Com várias abas
+  // na mesma sessão, só uma renova por vez (trava do navegador) e avisa
+  // as outras do token novo; quem esperava a vez confere se já recebeu
+  // um token novo antes de renovar de novo.
   function renovar() {
     if (_renovando) return _renovando;
     if (!_refresh) return Promise.reject(new Error('sem refresh token'));
-    _renovando = authPost('token?grant_type=refresh_token', { refresh_token: _refresh })
-      .then(async j => { guardaSessao(j); await gravaRT(); return j; })
-      .finally(() => { _renovando = null; });
+    const antes = _refresh;
+    const faz = async () => {
+      if (_refresh !== antes && temSessao()) return null;   // outra aba já renovou
+      const j = await authPost('token?grant_type=refresh_token', { refresh_token: _refresh });
+      guardaSessao(j);
+      await _kPronto;
+      await gravaRT();
+      avisa({ t: 'nova', a: _access, e: _exp, r: _refresh });
+      return j;
+    };
+    const comTrava = (navigator.locks && navigator.locks.request)
+      ? navigator.locks.request(TRAVA, faz) : faz();
+    _renovando = Promise.resolve(comTrava).finally(() => { _renovando = null; });
     return _renovando;
   }
 
   // Garante token válido antes de uma chamada ao banco.
   async function pronto() {
+    if (confereInatividade()) return false;
+    if (temSessao()) return true;
+    if (!_refresh && !_jaPediu) { _jaPediu = true; await pedeAOutraAba(); }
     if (temSessao()) return true;
     if (_refresh) {
       try { await renovar(); return true; }
@@ -243,6 +310,7 @@ window.JRAuth = (function () {
   // Primeiro acesso no aparelho: e-mail, senha e um PIN para guardar a sessão.
   async function entrarComSenha(email, senha, pin) {
     const j = await authPost('token?grant_type=password', { email: String(email).trim(), password: senha });
+    marcaUso(true);
     guardaSessao(j);
     ls(K_MAIL, String(email).trim());
     if (pin) await definirPin(pin);
@@ -263,6 +331,7 @@ window.JRAuth = (function () {
     if (!wk || !rt) throw new Error('nenhum PIN cadastrado neste aparelho');
     try { _K = await desembrulhaK(pin, wk); }
     catch (e) { throw new Error('PIN incorreto'); }
+    marcaUso(true);
     _refresh = await decifraCom(_K, rt);
     try { await renovar(); }         // já regrava o jr_rt rotacionado
     catch (e) {
@@ -286,6 +355,7 @@ window.JRAuth = (function () {
     const wk = ls(K_BIO), dk = ls(K_DEV), rt = ls(K_RT);
     if (!wk || !dk || !rt) throw new Error('Face ID não está habilitado neste aparelho');
     _K = await desembrulhaK(dk, wk);
+    marcaUso(true);
     _refresh = await decifraCom(_K, rt);
     try { await renovar(); }
     catch (e) {
@@ -305,6 +375,7 @@ window.JRAuth = (function () {
     try { if (_access) await authPost('logout?scope=local', {}, true); } catch (e) {}
     _access = null; _refresh = null; _K = null; _exp = 0;
     ss(K_SESS, null);
+    avisa({ t: 'saiu' });
     if (apagarAparelho) { ls(K_RT, null); ls(K_PIN, null); ls(K_BIO, null); ls(K_DEV, null); }
   }
 
@@ -314,6 +385,114 @@ window.JRAuth = (function () {
     const r = await fetch(SB + '/auth/v1/user', { headers: headers() });
     return r.ok ? r.json() : null;
   }
+
+
+  /* ---------- sessão compartilhada entre abas ----------
+     Cada aba guarda a sessão no próprio sessionStorage, que nenhuma
+     outra aba enxerga. Para não pedir PIN a cada aba nova, a aba que
+     abre sem sessão pergunta às abas do app já abertas e destravadas
+     (BroadcastChannel, só entre páginas do mesmo endereço) e recebe a
+     sessão delas. Nada novo vai para o disco: fechou a última aba
+     destravada, a próxima pede PIN ou Face ID, como antes.            */
+  let _canal = null, _jaPediu = false;   // pergunta uma vez por página
+  const _esperando = {};
+  try { _canal = new BroadcastChannel(CANAL); } catch (e) { _canal = null; }
+
+  function avisa(msg) { try { if (_canal) _canal.postMessage(msg); } catch (e) {} }
+
+  async function respondeSessao(para) {
+    if (confereInatividade()) return;          // parada demais: trava, não entrega
+    if (!_access && !_refresh) return;
+    await _kPronto;
+    let k = null;
+    try { if (_K) k = b64(await crypto.subtle.exportKey('raw', _K)); } catch (e) {}
+    // De propósito: postMessage chega a TODAS as abas do canal, não só a
+    // quem pediu; o campo 'para' só diz quem usa a resposta. Não muda o
+    // risco, porque qualquer página da origem pode mandar 'pede' (ver
+    // ATENÇÃO no cabeçalho). Só a aba que pediu usa a resposta.
+    avisa({ t: 'sessao', para, a: _access, e: _exp, r: _refresh, k });
+  }
+
+  if (_canal) _canal.onmessage = async ev => {
+    const m = ev.data || {};
+    if (m.t === 'pede') { respondeSessao(m.id); return; }
+    if (m.t === 'sessao' && _esperando[m.para]) { _esperando[m.para](m); return; }
+    if (m.t === 'nova' && m.r && (_access || _refresh) && m.r !== _refresh) {
+      _access = m.a; _exp = m.e || 0; _refresh = m.r;
+      salvaSessaoDaAba(); return;
+    }
+    if (m.t === 'saiu') {
+      _access = null; _refresh = null; _K = null; _exp = 0;
+      ss(K_SESS, null);
+    }
+    // Aba sem sessão (parada na tela de PIN) não tem o que esquecer:
+    // não recarrega à toa.
+    if (m.t === 'travou' && (_access || _refresh)) { esquece(); recarrega(); }
+  };
+
+  function pedeAOutraAba(ms) {
+    if (!_canal) return Promise.resolve(false);
+    const id = Math.random().toString(36).slice(2) + Date.now();
+    return new Promise(res => {
+      const fim = ok => { delete _esperando[id]; res(ok); };
+      const t = setTimeout(() => fim(false), ms || 400);
+      _esperando[id] = async m => {
+        clearTimeout(t);
+        if (!m.a || _refresh) return fim(false);
+        _access = m.a; _exp = m.e || 0; _refresh = m.r || null;
+        const k = await importaK(m.k); if (k && !_K) _K = k;
+        await salvaSessaoDaAba();
+        fim(true);
+      };
+      avisa({ t: 'pede', id });
+    });
+  }
+
+
+  /* ---------- trava por inatividade ----------
+     Uso = clique, toque, tecla ou rolagem numa aba com sessão. A hora
+     fica no localStorage, comum a todas as abas, gravada no máximo a
+     cada 15 s. Cada aba confere a cada 30 s, ao voltar a ficar visível
+     (o celular e o computador dormindo não rodam o relógio) e antes de
+     toda chamada ao banco. Passou de 30 min: esquece a sessão, avisa as
+     outras abas e recarrega, e a tela pede PIN ou Face ID.            */
+  let _usoMem = 0;   // reserva, se o navegador não deixar gravar no localStorage
+  function ultimoUso() { return Math.max(Number(ls(K_USO)) || 0, _usoMem); }
+  function inativo()   { const u = ultimoUso(); return !u || (Date.now() - u) > INATIVO_MS; }
+
+  let _marcado = 0;
+  function marcaUso(forca) {
+    const agora = Date.now();
+    if (!forca && (!(_access || _refresh) || agora - _marcado < 15000)) return;
+    _marcado = agora; _usoMem = agora; ls(K_USO, String(agora));
+  }
+
+  function esquece() {
+    _access = null; _refresh = null; _K = null; _exp = 0;
+    ss(K_SESS, null);
+  }
+
+  function recarrega() { try { location.reload(); } catch (e) {} }
+
+  // true se travou agora (ou já estava sem sessão por inatividade)
+  function confereInatividade() {
+    if (!(_access || _refresh) || !inativo()) return false;
+    esquece();
+    avisa({ t: 'travou' });
+    recarrega();
+    return true;
+  }
+
+  try {
+    // 'scroll' fica de fora de propósito: a própria página rola sozinha.
+    ['pointerdown', 'keydown', 'wheel', 'touchstart'].forEach(ev =>
+      window.addEventListener(ev, () => marcaUso(false), { capture: true, passive: true }));
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') confereInatividade();
+    });
+    window.addEventListener('pageshow', confereInatividade);   // volta pelo histórico
+    setInterval(confereInatividade, 30000);
+  } catch (e) {}
 
 
   /* ---------- tela de login embutida ----------
@@ -519,6 +698,6 @@ window.JRAuth = (function () {
     habilitarBio, entrarComBio, bioHabilitado, desabilitarBio,
     sair, quemSou,
     protege, mostraLogin, escondeLogin,
-    VERSION: 'v2026.11.08-a'
+    VERSION: 'v2026.12.14-b'
   };
 })();
