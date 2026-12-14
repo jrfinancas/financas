@@ -27,7 +27,8 @@ Mais recente em cima. Repositório público: nada de valores, contas, contratos 
 - A chave K passa a ficar também no sessionStorage da aba, para a renovação depois de trocar de tela regravar o `jr_rt`. Sessão de aba sem K (versão anterior) é descartada uma vez.
 - Trava por inatividade (opção 2): `jr_ultimo_uso` no localStorage, marcado em pointerdown, keydown, wheel e touchstart; passou de 30 min, todas as abas esquecem a sessão e recarregam pedindo PIN ou Face ID. Sem logout: o `jr_rt` continua válido.
 - Cabeçalho do arquivo: K descrito como segredo que não rotaciona; aviso de que o BroadcastChannel vale para a origem inteira.
-- Testes: simulação em Node com servidor que rotaciona e detecta reuso (9 + 17 casos). Arquivo servido no site conferido por SHA-256. Teste no Chrome do Roberto ainda não feito (depende do PIN dele).
+- Testes: simulação em Node com servidor que rotaciona e detecta reuso (9 + 17 casos). Arquivo servido no site conferido por SHA-256.
+- Teste no Chrome do Roberto (14/12, 23:40–23:55 UTC): aba nova entrou sem PIN três vezes, com a sessão de outra aba destravada; `jr_ultimo_uso` posto 31 min atrás fez as duas abas recarregarem na tela do PIN ao mesmo tempo, com `jr_rt` e `jr_k_pin` intactos (na primeira tentativa um uso real dentro do intervalo zerou a contagem, como deve); `sair()` numa aba apagou a sessão da outra. Não testado: fechar todas as abas e abrir uma nova (coberto na simulação).
 
 **Histórico da revisão, para não ler errado a mensagem do commit**
 - O ramo `sessao-entre-abas` tinha a opção 1 (e6cf9c7, 13/12) e a opção 2 (e1e1ff8, 14/12 15:31 UTC). O Roberto colou no canal às 15:45 UTC um parecer do Claude que aprovava e1e1ff8 com três ajustes.
@@ -39,7 +40,7 @@ Mais recente em cima. Repositório público: nada de valores, contas, contratos 
 
 **Aberto**
 - Fila: página restaurada do histórico (bfcache) guarda o `_refresh` antigo; se renovar, reusa token trocado e o Supabase derruba a sessão (e-mail e senha de novo). Reforço: no `pageshow` e no `visibilitychange`, quando não for travar, pedir a sessão às outras abas antes de renovar e usar a delas se vier diferente.
-- Teste no Chrome: aba nova sem PIN, trava por inatividade, sair encerra as abas, fechar todas pede PIN.
+- Mensagem `saiu`: a outra aba esquece a sessão mas não recarrega, então o que já estava na tela continua à vista até navegar. Anterior a esta versão. Se quiser, recarregar como no `travou` (mudança de segurança: revisão do Claude e sim do Roberto).
 - O ramo `sessao-entre-abas` pode ser apagado.
 
 **Cuidado**
