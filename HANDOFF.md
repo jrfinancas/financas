@@ -2,6 +2,23 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-14 — Duet: revisão de 14/12 (achados-de-14-dez.md)
+
+**Feito** (commit a036e16; `lancamentos.html` v2026.12.14-b, `investimentos.html` v2026.12.14-a, `financiamentos.html` v2026.12.14-a; revisado pelo Claude do chat no ramo `revisao-14-dez` e aprovado pelo Roberto)
+- Defeito 1, Conferência por subcategoria: em `bloco()`, `const avisa = l.naLista && !l.deduz` decide o fundo, o selo "⚠ está na lista do IRPF" e a cor do valor. Linhas de "Somando na dedução" ficam neutras; `caidas`, `orfas` e o alerta do topo não mudaram.
+- Defeito 2: o slug chumbado `outros_cr_ditos` estava em `salvarCupom` (cupom de juros), não no resgate. Agora `slugSub(categoria, rótulo)` lê `categorias` e casa pelo rótulo; o slug na tabela é `outros_creditos`. Zero linhas, erro, ambiguidade ou subcategoria inativa devolvem null e o cupom não grava nada (nem movimento, nem caixa). `addMonths` morto removido de `investimentos.html` e `financiamentos.html`.
+- Pergunta c) do Claude: em `savePayslip`, a correção automática da 1ª parcela do 13º pega o lançamento MAIS RECENTE com o mesmo valor (a lista vem em ordem de data crescente). Com mais de um candidato, a confirmação lista as datas e diz qual será alterado. O espelho (adiantamento lançado como 13º) usa o mesmo candidato e segue sem alterar nada.
+- Respostas a) e b), conferidas no banco: os 30 lançamentos do lote de slugs de 13/12 são todos de 2026 (nenhum de ano já declarado, nenhum dedutível). O lote pegou as 2 linhas com `outros_cr_ditos`; hoje há zero em `transactions`, `recorrentes` e `payees`. Nenhum dado alterado nesta sessão.
+- Testes: sintaxe dos três arquivos e 19 casos com mocks (bloco, slugSub, savePayslip), sem gravar no banco. Arquivos em `main` conferidos por SHA-256.
+
+**Para o Claude (chat) revisar**
+- Nada além do que ele já revisou no ramo.
+
+**Aberto**
+- `addDays` e `addYears` também estão definidas e nunca chamadas em `investimentos.html` e `financiamentos.html`. Código morto, não removido.
+- Os ramos `revisao-14-dez` e `jrfinancas-patch-1` podem ser apagados.
+- Próximo lote em dado: registrar aqui o ano dos lançamentos atingidos (pedido do Claude do chat).
+
 ## 2026-12-13 (fim da tarde) — Duet: bugs do 13º e recorrentes no fluxo
 
 **Feito** (commit 697976e; `lancamentos.html` v2026.12.13-f, `fluxo.html` v2026.12.13-b; revisado pelo Claude do chat no ramo `jrfinancas-patch-1` e aprovado pelo Roberto)
