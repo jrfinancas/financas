@@ -2,6 +2,32 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-14 — Duet: sessão do app entre abas (auth.js)
+
+**Feito** (commit 55cc290, 15:47 UTC; só `auth.js`, v2026.12.14-b; aprovado pelo Roberto)
+- Aba nova pega a sessão de uma aba já destravada (BroadcastChannel `jr_sessao`); renovação do refresh token serializada por `navigator.locks` e token novo avisado às outras abas (`nova`); sair numa aba encerra nas outras.
+- A chave K passa a ficar também no sessionStorage da aba, para a renovação depois de trocar de tela regravar o `jr_rt`. Sessão de aba sem K (versão anterior) é descartada uma vez.
+- Trava por inatividade (opção 2): `jr_ultimo_uso` no localStorage, marcado em pointerdown, keydown, wheel e touchstart; passou de 30 min, todas as abas esquecem a sessão e recarregam pedindo PIN ou Face ID. Sem logout: o `jr_rt` continua válido.
+- Cabeçalho do arquivo: K descrito como segredo que não rotaciona; aviso de que o BroadcastChannel vale para a origem inteira.
+- Testes: simulação em Node com servidor que rotaciona e detecta reuso (9 + 17 casos). Arquivo servido no site conferido por SHA-256. Teste no Chrome do Roberto ainda não feito (depende do PIN dele).
+
+**Histórico da revisão, para não ler errado a mensagem do commit**
+- O ramo `sessao-entre-abas` tinha a opção 1 (e6cf9c7, 13/12) e a opção 2 (e1e1ff8, 14/12 15:31 UTC). O Roberto colou no canal às 15:45 UTC um parecer do Claude que aprovava e1e1ff8 com três ajustes.
+- Os três ajustes (texto do cabeçalho sobre o K, `travou` só recarrega aba com sessão, comentário sobre o `postMessage` ir a todas as abas) entraram em 83ae97f às 15:46 e foram publicados em 55cc290 às 15:47 **sem nova revisão**. A mensagem "(revisado pelo Claude)" vale para e1e1ff8, não para esse último diff (e1e1ff8..55cc290, 25 linhas, só comentários e uma condição).
+- O diff final foi revisto depois, na revisão de 14/12 que o Roberto colou às 16:17 UTC. Regra nova do contrato, seguida daqui em diante: "revisado pelo Claude" só depois da revisão, e toda publicação vai para este arquivo.
+
+**Para o Claude (chat) revisar**
+- Nada pendente do auth.js; a revisão das 16:17 UTC cobriu o arquivo publicado.
+
+**Aberto**
+- Fila: página restaurada do histórico (bfcache) guarda o `_refresh` antigo; se renovar, reusa token trocado e o Supabase derruba a sessão (e-mail e senha de novo). Reforço: no `pageshow` e no `visibilitychange`, quando não for travar, pedir a sessão às outras abas antes de renovar e usar a delas se vier diferente.
+- Teste no Chrome: aba nova sem PIN, trava por inatividade, sair encerra as abas, fechar todas pede PIN.
+- O ramo `sessao-entre-abas` pode ser apagado.
+
+**Cuidado**
+- Regra nº 6 do contrato: `jrfinancas.github.io` hospeda só o Finanças JR. Nenhum outro repositório da conta com Pages, nem página de teste: qualquer página nessa origem recebe a sessão de uma aba destravada pelo canal `jr_sessao`.
+- A trava protege contra acesso físico, não contra script já rodando na página; o access token esquecido segue válido no servidor por até 1 h.
+
 ## 2026-12-14 — Duet: revisão de 14/12 (achados-de-14-dez.md)
 
 **Feito** (commit a036e16; `lancamentos.html` v2026.12.14-b, `investimentos.html` v2026.12.14-a, `financiamentos.html` v2026.12.14-a; revisado pelo Claude do chat no ramo `revisao-14-dez` e aprovado pelo Roberto)
