@@ -16,9 +16,7 @@ Mais recente em cima. Repositório público: nada de valores, contas, contratos 
 **Para o Claude (chat) revisar**
 - Se a regra nº 7 deve ir também para os 2 innerHTML do `auth.js` (ficou fora porque outra tarefa mexia nele).
 - Gráficos do `dashboard.html` não rodaram no teste (Chart.js de CDN); lá só mudou esc() em rótulo e mensagem de erro.
-
-**Aberto**
-- O ramo `escape-texto-do-banco` pode ser apagado.
+- Pedido do Roberto (14/12): avaliar se o ramo `escape-texto-do-banco` pode ser apagado. O conteúdo dele é igual ao que foi publicado em main (1fba616). Ele prefere que você decida, por ser tema técnico.
 
 ## 2026-12-14 — Duet: sessão do app entre abas (auth.js)
 
