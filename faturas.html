@@ -206,11 +206,11 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 <div id="toast"></div>
 
 <script>
+'use strict';
 // Regra 7 (claude/xss-no-payee.md): texto que veio do banco (ou de arquivo/e-mail) nunca vai cru para innerHTML.
 // esc() para texto e atributo; jsa() para argumento de onclick (vira string JS dentro do atributo).
 function esc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 function jsa(v){return esc(JSON.stringify(v==null?'':String(v)));}
-'use strict';
 // ============================================================
 // DINHEIRO — um unico parser e um unico formatador
 // Bug que isso corrige: parseFloat('1.000,00'.replace(',','.')) === 1
@@ -426,7 +426,7 @@ function addDaysStr(dateStr, n){
   const d=new Date(dateStr+'T00:00:00');d.setDate(d.getDate()+n);
   return d.toISOString().slice(0,10);
 }
-const APP_VERSION='v2026.12.14-a';
+const APP_VERSION='v2026.12.15-a';
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 function fmt(v){return parseFloat(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});}
 function fatVal(t){const a=parseFloat(t.amount||0);return t.type==='income'?-a:a;}

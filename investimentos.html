@@ -438,7 +438,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.14-b';
+const APP_VERSION='v2026.12.15-a';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -915,7 +915,6 @@ let _cpAtivo=null;
 //    campos de resgate sem errar exigiria um historico que nao existe;
 //    melhor avisar e deixar o ✎ Ajuste corrigir do que quebrar calado.
 let _mvAtivo=null, _mvAlvo=null, _mvCaixa=[];
-const escMv = v => String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
 const rotuloMov = t => ({cupom:'Cupom / juros', resgate_total:'Resgate total',
                          resgate_parcial:'Resgate parcial'})[t] || t;
 
@@ -940,7 +939,7 @@ function pintaMovs(){
         '<div style="display:flex;align-items:flex-start;gap:10px;padding:9px 0;border-bottom:1px solid var(--border)">'
         +'<div style="flex:1;min-width:0">'
           +'<div><b>'+esc(rotuloMov(m.tipo))+'</b> <span class="at-sub">· '+fmtDate(m.data)+'</span></div>'
-          +(m.memo?'<div class="at-sub" style="word-break:break-word">'+escMv(m.memo)+'</div>':'')
+          +(m.memo?'<div class="at-sub" style="word-break:break-word">'+esc(m.memo)+'</div>':'')
         +'</div>'
         +'<div style="text-align:right;white-space:nowrap">R$ '+fmt(m.valor)
           +(m.ganho!=null?'<div class="at-sub">ganho R$ '+fmt(m.ganho)+'</div>':'')+'</div>'
@@ -987,13 +986,13 @@ async function pedeExcluirMov(id){
   cx.innerHTML =
     '<div style="margin-bottom:8px">Excluir <b>'+esc(rotuloMov(m.tipo))+'</b> de '+fmtDate(m.data)
       +' — R$ '+fmt(m.valor)+'?</div>'
-    +(erro?'<div style="color:var(--red)">Não consegui procurar os lançamentos de caixa: '+escMv(erro)+'</div>':'')
+    +(erro?'<div style="color:var(--red)">Não consegui procurar os lançamentos de caixa: '+esc(erro)+'</div>':'')
     +(achados.length
       ? '<div class="at-sub" style="margin:8px 0 4px">Lançamentos de caixa '
          +(exato?'ligados a este registro':'que <b>parecem</b> ser deste registro — confira antes de marcar')+':</div>'
         +achados.map(t=>'<label style="display:flex;gap:8px;align-items:center;padding:4px 0;cursor:pointer">'
           +'<input type="checkbox" class="mvCx" value="'+esc(t.id)+'"'+(exato?' checked':'')+'>'
-          +'<span style="flex:1">'+escMv(t.payee||'—')+' <span class="at-sub">· '+fmtDate(t.date)+'</span></span>'
+          +'<span style="flex:1">'+esc(t.payee||'—')+' <span class="at-sub">· '+fmtDate(t.date)+'</span></span>'
           +'<span style="color:'+(t.type==='income'?'var(--green)':'var(--red)')+'">'
           +(t.type==='income'?'+':'−')+' R$ '+fmt(t.amount)+'</span></label>').join('')
       : '<div class="at-sub" style="margin:8px 0">Nenhum lançamento de caixa encontrado'

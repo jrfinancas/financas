@@ -207,11 +207,11 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 <div id="toast"></div>
 
 <script>
+'use strict';
 // Regra 7 (claude/xss-no-payee.md): texto que veio do banco (ou de arquivo/e-mail) nunca vai cru para innerHTML.
 // esc() para texto e atributo; jsa() para argumento de onclick (vira string JS dentro do atributo).
 function esc(v){return String(v==null?'':v).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');}
 function jsa(v){return esc(JSON.stringify(v==null?'':String(v)));}
-'use strict';
 // ============================================================
 // DINHEIRO — um unico parser e um unico formatador
 // Bug que isso corrige: parseFloat('1.000,00'.replace(',','.')) === 1
@@ -262,7 +262,7 @@ const SBH={'apikey':KEY,
 // SALT e AUTH saíram: o PIN local foi substituído por sessão real (auth.js).
 // Restos do esquema antigo são limpos uma vez, para não ficar lixo no aparelho.
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.14-a';
+const APP_VERSION='v2026.12.15-a';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
