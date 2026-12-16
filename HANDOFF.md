@@ -2,6 +2,18 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-16 — Duet: frequência Única nas Recorrentes (parte B)
+
+**Feito** (spec `claude/piso-de-caixa-e-eventos-unicos.md`, parte B; sem mudança no banco)
+- `lancamentos.html` v2026.12.16-a: opção "Única" (valor `once`) no select de frequência, depois de Anual; rótulo em `FLAB`; selo próprio. `nextAfter` devolve a própria data para `once`, então Lançar e Pular gravam a data em `launch_history`/`skip_history` e não avançam `next_date`. `unicaFeita(r)`: Única cuja `next_date` está no histórico. Cartão fica como registro ("Lançada em" / "Pulada em"), sem Lançar e Pular, com Editar; fora do aviso de vencimento. Reeditar a data (IPVA do ano seguinte) volta a valer, porque a data nova não está no histórico.
+- `fluxo.html` v2026.12.16-b: no laço de recorrentes, `once` encerra de forma explícita após a primeira ocorrência; Única já feita é pulada. Data passada não entra (o filtro `d >= TODAY` que já existia).
+- Testes (jsdom, nada gravado): casos de `claude/fluxo-recorrentes.md` levados para datas futuras (31/jan e 30/jan mensal, trimestral, semestral, 29/fev anual, controle do dia 10), mais diária e semanal: lista de eventos idêntica à da versão 16-a, com 1.200 dias de período. Única: futura aparece uma vez na data e baixa o piso; passada não aparece; lançada ou pulada sai; reeditada volta; fora do período não aparece. Tela de Recorrentes: select, nome escapado, lançar e pular gravam o histórico sem avançar a data. Parte A repetida: 28 conferências ok.
+
+**Aberto**
+- O interruptor de ativo/inativo das recorrentes que a spec dá como existente **não existe** no código (nem filtro de ativo no Fluxo). Criar exige coluna nova em `recorrentes`: não feito, aguardando decisão.
+- Não conferido se o banco aceita o valor `once` em `recorrentes.frequency` (sem acesso ao Supabase nesta sessão). Se houver restrição, salvar uma Única dá erro na tela e nada é gravado.
+- Defeito antigo achado, não corrigido (mudaria a saída das outras frequências): o laço de projeção não respeita `end_date` por ocorrência; só descarta a recorrente se ela já terminou antes de hoje. Recorrente que termina dentro do período continua projetada depois do fim.
+
 ## 2026-12-16 — Duet: piso de caixa no Fluxo de Caixa (parte A)
 
 **Feito** (spec `claude/piso-de-caixa-e-eventos-unicos.md`, parte A; fora dos três gatilhos)

@@ -175,7 +175,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.16-a';
+const APP_VERSION='v2026.12.16-b';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -403,6 +403,13 @@ function somaMeses(base, n){
   return dataDe(a+Math.floor(tot/12), (tot%12)+1, dia);
 }
 const PASSO_MES={monthly:1, quarterly:3, semiannual:6, yearly:12};
+// Frequencia 'once' (Unica): evento datado que acontece uma vez (IPVA, IPTU,
+// matricula). Lancar ou pular NAO avanca a data: ela entra no historico.
+// Spec: claude/piso-de-caixa-e-eventos-unicos.md, parte B.
+function unicaFeita(r){
+  return r.frequency==='once' &&
+    ((r.launch_history||[]).includes(r.next_date) || (r.skip_history||[]).includes(r.next_date));
+}
 
 async function startApp(){
   await loadSaldos();
@@ -614,6 +621,9 @@ async function loadFluxo(){
 
     for(const r of recs){
       if(r.end_date && r.end_date<TODAY) continue; // ended
+      // Unica ja lancada ou pulada fica na lista como registro e sai da
+      // projecao (o lancamento, se houve, ja esta no saldo).
+      if(unicaFeita(r)) continue;
       // Cada ocorrencia sai da data BASE (n-esima), nunca da anterior: iterar
       // sobre a data ja deslocada fixava o erro (31/jan -> 3/mar -> 3/abr).
       const base=r.next_date;
@@ -633,7 +643,8 @@ async function loadFluxo(){
         if(r.frequency==='daily') d=addDays(base,n);
         else if(r.frequency==='weekly') d=addDays(base,n*7);
         else if(PASSO_MES[r.frequency]) d=somaMeses(base,n*PASSO_MES[r.frequency]);
-        else break;
+        else if(r.frequency==='once') break;   // Unica: uma ocorrencia, na data marcada
+        else break;                            // frequencia desconhecida: idem
       }
     }
 

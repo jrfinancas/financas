@@ -316,6 +316,7 @@ nav a.active, nav a:hover { background: var(--surface2); color: var(--accent); }
 .recbadge.daily   { background: rgba(248,113,113,.15); color: var(--red); }
 .recbadge.quarterly  { background: rgba(124,106,247,.15); color: #9b8cf8; }
 .recbadge.semiannual { background: rgba(244,114,182,.15); color: #f472b6; }
+.recbadge.once { background: rgba(45,212,191,.15); color: #2dd4bf; }
 .recamt { font-family: 'DM Serif Display', serif; font-size: 18px; }
 .recnext { font-size: 11px; font-weight: 500; margin-top: 4px; }
 .recnext.ok { color: var(--muted); } .recnext.soon { color: var(--yellow); }
@@ -820,7 +821,7 @@ nav a.active, nav a:hover { background: var(--surface2); color: var(--accent); }
         <button class="addline" onclick="addRecSLine()">+ Linha</button>
       </div>
       <div class="fr">
-        <div><label class="fl">Frequência</label><select class="fs" id="recFreq" onchange="updRecDate()"><option value="daily">Diária</option><option value="weekly">Semanal</option><option value="monthly" selected="">Mensal</option><option value="quarterly">Trimestral</option><option value="semiannual">Semestral</option><option value="yearly">Anual</option></select></div>
+        <div><label class="fl">Frequência</label><select class="fs" id="recFreq" onchange="updRecDate()"><option value="daily">Diária</option><option value="weekly">Semanal</option><option value="monthly" selected="">Mensal</option><option value="quarterly">Trimestral</option><option value="semiannual">Semestral</option><option value="yearly">Anual</option><option value="once">Única</option></select></div>
         <div><label class="fl">Próximo vencimento</label><input type="date" class="fi" id="recNextDate"></div>
       </div>
       <div class="fr">
@@ -941,7 +942,7 @@ document.addEventListener('focusout',function(e){
 // ============================================================
 const SB  = 'https://tggtktjblunlbsjbhlls.supabase.co';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRnZ3RrdGpibHVubGJzamJobGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyODM0MTksImV4cCI6MjA5MTg1OTQxOX0.POdSpd63K5WfCoLWn0LwqSm5SFRTOSEukLGRExCrP_o';
-const APP_VERSION = 'v2026.12.14-c';  // atualizar a cada publicação
+const APP_VERSION = 'v2026.12.16-a';  // atualizar a cada publicação
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 const PROXY = SB + '/functions/v1/analyze-receipt';
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
@@ -3086,6 +3087,7 @@ function clearRec() {
 
 function daysUntil(s){const t=new Date();t.setHours(0,0,0,0);const x=new Date(s+'T00:00:00');x.setHours(0,0,0,0);return Math.round((x-t)/(86400000));}
 function nextAfter(rec,from){
+  if(rec.frequency==='once') return from;   // Unica nao tem proxima
   // Dia a dia e semana a semana nao tem armadilha; mes em diante tem.
   // setMonth(+1) a partir de 31/01 cai em 03/03, e setMonth(+3) a partir
   // de 31/08 cai em 01/12. O dataParcela prende no ultimo dia do mes, e e
@@ -3097,7 +3099,14 @@ function nextAfter(rec,from){
   }
   return dataParcela(from, FMESES[rec.frequency]||1);
 }
-const FLAB={daily:'Diária',weekly:'Semanal',monthly:'Mensal',quarterly:'Trimestral',semiannual:'Semestral',yearly:'Anual'};
+const FLAB={daily:'Diária',weekly:'Semanal',monthly:'Mensal',quarterly:'Trimestral',semiannual:'Semestral',yearly:'Anual',once:'Única'};
+// Unica (once): acontece uma vez, na data marcada. Lancar ou pular grava a data
+// no historico e NAO avanca; o cartao fica como registro e sai do Fluxo de Caixa.
+// Para repetir no ano seguinte (IPVA com valor novo), edita a data.
+function unicaFeita(r){
+  return r.frequency==='once' &&
+    ((r.launch_history||[]).includes(r.next_date) || (r.skip_history||[]).includes(r.next_date));
+}
 // Quantos MESES cada frequencia avanca. Mensal/trimestral/semestral/anual
 // sao o mesmo calculo com passo diferente — nao merecem quatro ramos.
 const FMESES={monthly:1,quarterly:3,semiannual:6,yearly:12};
@@ -3113,7 +3122,7 @@ function recCatTxt(r){
 }
 function renderRecs() {
   document.getElementById('recCount').textContent=`(${recs.length})`;
-  const alerts=recs.filter(r=>daysUntil(r.next_date)<=r.alert_days);
+  const alerts=recs.filter(r=>!unicaFeita(r) && !(r.end_date && r.end_date<TODAY) && daysUntil(r.next_date)<=r.alert_days);
   const ab=document.getElementById('recAlert');
   if(alerts.length){ab.style.display='block';ab.innerHTML=`<div style="background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);border-radius:10px;padding:12px 14px;font-size:13px;color:var(--yellow)">⚠ ${alerts.length} recorrente(s) vencem em breve: ${alerts.map(r=>escH(r.name)).join(', ')}</div>`;}
   else ab.style.display='none';
@@ -3133,18 +3142,21 @@ function renderRecs() {
     const skipBadge=nSkips?`<span style="font-size:10px;padding:2px 6px;border-radius:8px;background:rgba(107,114,128,.15);color:var(--muted);margin-left:4px" title="${escH((r.skip_history||[]).map(s=>fmtDate(s)).join(', '))}">⏭ ${nSkips} pulo(s)</span>`:'';
     // Check if ended
     if(r.end_date && r.end_date < TODAY) sc='ended';
+    const feita=unicaFeita(r);
+    if(feita) sc='ended';
+    const txtFim=feita?((r.launch_history||[]).includes(r.next_date)?'✓ Lançada em ':'⏭ Pulada em ')+fmtDate(r.next_date):'✓ Encerrada';
     return `<div class="reccard ${sc}" style="${sc==='ended'?'opacity:0.5':''}">
       <div class="rechd">
         <div><div class="recname">${escH(r.name)}${estBadge}${skipBadge}</div>
           <div class="recmeta"><span class="recbadge ${escH(r.frequency)}">${escH(FLAB[r.frequency]||r.frequency)}</span> ${trf?'· '+escH(nomeConta(r.account))+' → '+escH(nomeConta(r.account_dest)):(r.account?'· '+escH(ALABEL[r.account]||r.account):'')} ${recCatTxt(r)?'· '+escH(recCatTxt(r)):''}${endBadge}</div>
-          <div class="recnext ${nc}">${sc==='ended'?'✓ Encerrada':''+nt}</div>
+          <div class="recnext ${nc}">${sc==='ended'?txtFim:''+nt}</div>
         </div>
         <div class="recamt ${trf?'':pos?'pos':'neg'}" ${trf?'style="color:var(--accent)"':''}>${trf?'⇄ ':pos?'+':'-'}R$ ${fmt(r.amount)}</div>
       </div>
       ${r.memo?`<div style="font-size:11px;color:var(--muted);margin-bottom:8px">${escH(r.memo)}</div>`:''}
       <div class="recacts">
-        <button class="recact launch" onclick="launchRec(${r.id})">▶ Lançar</button>
-        <button class="recact skip" onclick="skipRec(${r.id})" title="Avança para a próxima data sem lançar">⏭ Pular</button>
+        ${feita?'':`<button class="recact launch" onclick="launchRec(${r.id})">▶ Lançar</button>
+        <button class="recact skip" onclick="skipRec(${r.id})" title="${r.frequency==='once'?'Tira da projeção sem lançar':'Avança para a próxima data sem lançar'}">⏭ Pular</button>`}
         <button class="recact edit" onclick="editRec(${r.id})">✎ Editar</button>
         <button class="recact del" onclick="delRec(${r.id})">✕</button>
       </div>
@@ -3156,12 +3168,16 @@ function renderRecs() {
 async function skipRec(id) {
   const r=recs.find(x=>x.id===id); if(!r) return;
   const atual=fmtDate(r.next_date);
+  if(unicaFeita(r)) return;
+  const unica=r.frequency==='once';
   const prox=nextAfter(r,r.next_date);
-  if(!confirm(`Pular o lançamento de ${r.name} previsto para ${atual}?\n\nNada será lançado e a próxima data passa para ${fmtDate(prox)}.`)) return;
+  if(!confirm(unica
+      ? `Pular ${r.name}, previsto para ${atual}?\n\nNada será lançado e o evento sai do Fluxo de Caixa. Continua na lista como registro.`
+      : `Pular o lançamento de ${r.name} previsto para ${atual}?\n\nNada será lançado e a próxima data passa para ${fmtDate(prox)}.`)) return;
   try{
     await sbUpd('recorrentes',r.id,{next_date:prox, skip_history:[...(r.skip_history||[]), r.next_date]});
     sync('ok');
-    toast(`⏭ ${r.name}: ${atual} pulado · próximo em ${fmtDate(prox)}`,'#fbbf24','#0d0f14');
+    toast(unica?`⏭ ${r.name}: ${atual} pulado · fora da projeção`:`⏭ ${r.name}: ${atual} pulado · próximo em ${fmtDate(prox)}`,'#fbbf24','#0d0f14');
     await loadRecs();
   }catch(e){ sync('err'); toast('✕ Erro: '+e.message,'var(--red)','white'); }
 }
@@ -3195,7 +3211,7 @@ async function doLaunchRec(r) {
     await sbIns('transactions',rows);
     const nn=nextAfter(r,date);
     await sbUpd('recorrentes',r.id,{next_date:nn,launch_history:[...(r.launch_history||[]),date]});
-    sync('ok');await loadRecs();toast(`✓ "${r.name}" lançado! Próximo: ${fmtDate(nn)}`,'var(--green)','#0d0f14');
+    sync('ok');await loadRecs();toast(r.frequency==='once'?`✓ "${r.name}" lançado · evento único concluído`:`✓ "${r.name}" lançado! Próximo: ${fmtDate(nn)}`,'var(--green)','#0d0f14');
   } catch(e){sync('err');toast('✕ Erro: '+e.message,'var(--red)','white');}
 }
 
