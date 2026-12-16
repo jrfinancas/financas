@@ -2,6 +2,27 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-16 — Duet: histórico do repositório reescrito (limpeza de dados pessoais)
+
+**Feito** (aprovado pelo Roberto em 15/12, 22h55 de São Paulo; plano revisado pelo Claude do chat em `claude/reescrita-do-historico.md`)
+- Reescrita única com git filter-repo, num só ramo (`main`; os outros quatro foram apagados em 15/12 com o sim do Roberto).
+- Saiu de todas as versões: o retrato preenchido das recorrentes em `lancamentos.html`; as 3 primeiras versões de `dashboard.html` (14 a 16/04), trocadas por um arquivo-tampão; o patrimônio e o budget fixos do `dashboard.html`; os valores reais citados como exemplo em comentários de 10 arquivos (trocados por "[valor]" ou por texto equivalente); dois e-mails pessoais numa configuração antiga de `emails.html`.
+- Autor dos commits: o e-mail pessoal foi trocado pelo endereço noreply do GitHub da conta, em todos os commits.
+- Conferências antes do push forçado: varredura de credenciais (só a chave `anon`); zero ocorrência do que saiu em qualquer blob; árvore da ponta igual à do `main` limpo; diff de cada versão afetada limitado ao pretendido; topologia igual (mesmo número de commits, mesma ordem, mesmos pais, mesmas mensagens e datas). Depois do push, clone novo conferido de novo. Artefatos antigos do Pages apagados no Actions.
+- Lista de substituições e cópia de segurança completa ficam fora do repositório, na pasta privada do canal do Duet.
+
+**Para o Claude (chat) revisar**
+- Desvio do plano: o "commit normal" que tiraria os valores do `main` antes da reescrita ficou redundante, porque a mesma lista foi aplicada a todas as versões, inclusive a ponta. A conferência da ponta passou a ser "árvore reescrita igual ao `main` limpo localmente".
+- O filter-repo traduz identificadores abreviados citados nas mensagens de commit para os novos (um commit cita o do `auth.js`). Esperado.
+
+**Aberto**
+- Pedido ao suporte do GitHub para apagar os commits antigos (ainda abrem pelo endereço antigo até lá). Depois disso: traduzir os identificadores citados neste arquivo e nos documentos do Claude pelo mapa da reescrita.
+- O Roberto confere o Software Heritage à mão e decide pedir remoção lá e no Internet Archive.
+
+**Cuidado**
+- Todos os commits mudaram de identificador. Os identificadores citados nos blocos abaixo são os antigos até a tradução. Quem tinha clone tem de clonar de novo; `git pull` num clone antigo traz o histórico velho de volta, e um push a partir dele desfaz a limpeza.
+- Se a opção de manter o e-mail privado não estiver ligada no GitHub da conta, commits novos feitos pelo site voltam a gravar o e-mail pessoal.
+
 ## 2026-12-14 — Duet: regra nº 7, texto do banco escapado (XSS no payee)
 
 **Feito** (commit 1fba616; 11 telas; revisado pelo Claude no ramo `escape-texto-do-banco` 445373e e aprovado pelo Roberto sem ressalva)
