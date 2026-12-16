@@ -50,7 +50,7 @@ Mais recente em cima. Repositório público: nada de valores, contas, contratos 
 - O filter-repo traduz identificadores abreviados citados nas mensagens de commit para os novos (um commit cita o do `auth.js`). Esperado.
 
 **Aberto**
-- Pedido ao suporte do GitHub para apagar os commits antigos (ainda abrem pelo endereço antigo até lá). Depois disso: traduzir os identificadores citados neste arquivo e nos documentos do Claude pelo mapa da reescrita.
+- Pedido ao suporte do GitHub para apagar os commits antigos: enviado em 16/12 (chamado aberto, prioridade normal). Os commits antigos ainda abrem pelo endereço antigo até o suporte agir. Depois disso: traduzir os identificadores citados neste arquivo e nos documentos do Claude pelo mapa da reescrita.
 - O Roberto confere o Software Heritage à mão e decide pedir remoção lá e no Internet Archive.
 
 **Cuidado**
