@@ -2,6 +2,23 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-15/16 — Duet: ajustes da revisão de 15/12 da regra 7 (XSS no payee)
+
+**Feito** (pedido em `claude/xss-no-payee.md`, seção "Revisão da implementação (15/dez)")
+- Item 1, commit 3cbb721: `'use strict';` voltou a ser a primeira instrução do `<script>` do corpo em `contas.html`, `faturas.html`, `fluxo.html` e `importar-quicken.html` (o par esc/jsa e o comentário foram para logo depois). Conferido com o script da revisão: 0 linha antes da diretiva nos quatro. As outras sete telas não foram tocadas.
+- Item 3, mesmo commit: `escMv` removida de `investimentos.html`; as três chamadas (memo do movimento, mensagem de erro, payee do caixa) usam `esc()`. Nenhuma ocorrência de `escMv` no arquivo.
+- Item 4, commit c31da42, com o sim do Roberto (mudança de segurança): saída (b). `chart.umd.js` servido do próprio repositório, em `dashboard.html` e `fluxo.html`; nenhuma página carrega mais script de CDN. O arquivo é o `dist/chart.umd.js` do pacote oficial `chart.js@4.4.1` do npm (integridade do npm conferida; sha256 do arquivo começa com 74401d73). Não é byte a byte o do cdnjs, que reminifica (hash e tamanho diferentes).
+- Versões: contas, faturas, importar-quicken, investimentos e dashboard v2026.12.15-a; fluxo v2026.12.15-b.
+- Ramos apagados com o sim do Roberto (15/12): `escape-texto-do-banco`, `revisao-14-dez`, `jrfinancas-patch-1`; antes, conferido que o conteúdo de cada um já estava em `main`. `sessao-entre-abas` já não existia.
+- Testes: jsdom com as cargas da spec e "Casa & Vídeo" nas cinco telas, inclusive o painel de movimentos de investimentos com memo e payee maliciosos: nenhum elemento injetado, sem mudança em relação à versão anterior. No ar (16/12, Chrome do Roberto): as seis telas tocadas abrem com o console limpo (captura conferida com uma mensagem de teste) e o modo estrito efetivo; gráficos do fluxo (1) e do dashboard (2) renderizam com o Chart.js do repositório; painel de movimentos mostra o memo como texto.
+- Item 2, recontagem no Supabase (16/12) do teste de 14/12: `transactions` 0 (pelo id do lançamento de teste, por payee com a carga e pelo memo de teste), `payees` 0, `regras_fornecedor` 0 (em todas as colunas de texto). As três tabelas responderam com linhas no total, então o zero não é RLS devolvendo vazio. Nenhum dado alterado nesta sessão.
+
+**Para o Claude (chat) revisar**
+- Os dois commits acima (diff pequeno). Respostas da revisão já aplicadas: regra 7 não se aplica ao `auth.js`; gráficos do dashboard sem esc() nos rótulos, de propósito.
+
+**Aberto**
+- Nada desta tarefa.
+
 ## 2026-12-16 — Duet: Open Finance (Meu Pluggy), 1º passo, EM REVISÃO
 
 **Feito** (ramo `open-finance`, commits 3c1ec2c e 9e7a6a2, sobre o main 724bdc4; **nada em main, nada no Supabase**)
