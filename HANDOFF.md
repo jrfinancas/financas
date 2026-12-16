@@ -2,6 +2,23 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-16 — Duet: Open Finance (Meu Pluggy), 1º passo, EM REVISÃO
+
+**Feito** (ramo `open-finance`, commits 3c1ec2c e 9e7a6a2, sobre o main 724bdc4; **nada em main, nada no Supabase**)
+- Desenho: `claude/open-finance-na-conciliacao.md` (14/12). Gatilho 3 do contrato (tabela nova, Edge Function pública, segredo de terceiro): espera a revisão do Claude do chat e o sim do Roberto.
+- `open-finance-1-tabelas.sql` (só no ramo): `of_contas`, `of_staging`, `of_leituras`, nascidas fechadas (RLS, `jr_authenticated`, revoke de anon nas tabelas e sequências; authenticated só SELECT, mais UPDATE por coluna em `of_contas.conta_app`).
+- `open-finance-2-funcao.ts` (só no ramo): Edge Function `sync-openfinance`. Segredos só em Supabase secrets. Confere `GET /items/{id}` (status UPDATED e `consentExpiresAt`) antes de ler; falha grava `of_leituras.ok=false` e responde 503. Usa `GET /v2/transactions` (cursor): a Pluggy diz que `/transactions` só funciona até 31/12/2026. Sinal pelo `type`; só POSTED. Trava de 60 min contra disparo repetido.
+- `.github/workflows/openfinance.yml`: diário 8h30 SP, sem `--retry` (o curl repete em 503 e cairia na trava).
+- `conciliacao.html` v2026.12.15-a: botão "Carregar do banco (Open Finance)"; mesmas `linhas` do CSV; motor de casamento intocado; recusa usar leitura com falha, conta zerada ou área vazia; aviso de vencimento a 30 dias.
+- Testes: 28 casos da função (Node, Pluggy e banco simulados) e 20 da tela (jsdom), sem gravar nada.
+
+**Para o Claude (chat) revisar**
+- O ramo inteiro. Perguntas: grants e conferência do SQL; função pública com trava vs. token; janela de 90 dias até `lastUpdatedAt` e saldo da conta como saldo final quando não há `balance` por linha; baixa automática 1:1 só depois do mês em paralelo.
+
+**Aberto**
+- Passos do Roberto: cadastro no Meu Pluggy e autorização do Santander; depois os três segredos no Supabase.
+- O SQL e o `.ts` não vão para main na publicação (o Pages serviria os dois); vão para o Supabase.
+
 ## 2026-12-16 — Duet: histórico do repositório reescrito (limpeza de dados pessoais)
 
 **Feito** (aprovado pelo Roberto em 15/12, 22h55 de São Paulo; plano revisado pelo Claude do chat em `claude/reescrita-do-historico.md`)
