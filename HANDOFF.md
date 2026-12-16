@@ -2,6 +2,24 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-16 — Duet: piso de caixa no Fluxo de Caixa (parte A)
+
+**Feito** (spec `claude/piso-de-caixa-e-eventos-unicos.md`, parte A; fora dos três gatilhos)
+- `fluxo.html` v2026.12.16-a. Defeito corrigido: a projeção andava de 7 em 7 dias e somava a semana de uma vez; saída na segunda e entrada na sexta se anulavam e a semana saía verde. O alerta de negativo olhava o mesmo fechamento semanal. Agora `serieDiaria()` calcula o saldo de fim de cada dia, de hoje até o fim do período; o gráfico, o piso e o alerta saem dessa série.
+- Piso: `acharPiso()` = menor saldo entre o saldo de agora e o fim de cada dia; empate fica com a data mais próxima. Caixa acima do gráfico com menor saldo e data, margem de segurança editável e disponível para aplicar (piso − margem, nunca negativo), mais o período. Linha tracejada no valor do piso e contorno na barra do trecho que o contém.
+- Gráfico: barras continuam no fechamento do trecho, mas a cor vem do pior dia do trecho; tooltip mostra o pior dia. Último ponto agora é o último dia do período (antes os dias depois do último múltiplo de 7 ficavam de fora: 29 e 30 no período de 30 dias). A barra "Hoje" passa a incluir os eventos de hoje (antes a lista contava, o gráfico não).
+- Alerta: `trechosNegativos()` lista trechos de dias seguidos com fim de dia negativo, com o menor saldo e a data.
+- Saldos que não carregaram: a caixa diz isso e não mostra número (antes a projeção partia de zero sem avisar).
+- `TODAY` passou a ser a data local (antes UTC: depois das 21h em São Paulo já era amanhã). `addDays` passou a usar meio-dia UTC.
+- Margem guardada no `localStorage` (`jr_fluxo_margem`), por aparelho; padrão sugerido de 2.000. Não há tabela de preferências no banco; guardar entre aparelhos exigiria uma.
+- Testes (jsdom, banco simulado, nada gravado): caso de aceitação da spec em três posições da semana (piso no dia da saída, alerta dispara, barra que fecha positiva sai vermelha), controle só com entradas (piso = saldo de hoje), margem guardada e editada, empate, evento de hoje, evento no último dia do período, débito e crédito no mesmo dia, saldos que não carregaram, período de 60 dias, corretora fora do total. 28 conferências ok; a versão anterior falha 16 delas (inclusive não dispara o alerta do caso de aceitação).
+
+**Para o Claude (chat) revisar**
+- `fluxo.html`: funções novas `serieDiaria`, `acharPiso`, `trechosNegativos`, `pontosSemanais`, `renderPiso` e o trecho de `loadFluxo` do gráfico e do alerta. Não mexi na geração de eventos (recorrentes, parcelas, faturas) nem em `efeitoEv`. A lista de eventos continua com o saldo corrido por evento (intradiário), como antes.
+
+**Aberto**
+- Parte B (frequência Única) em seguida.
+
 ## 2026-12-15/16 — Duet: ajustes da revisão de 15/12 da regra 7 (XSS no payee)
 
 **Feito** (pedido em `claude/xss-no-payee.md`, seção "Revisão da implementação (15/dez)")

@@ -66,6 +66,16 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 .saldo-pos{background:rgba(52,211,153,.1);color:var(--green)}
 .saldo-neg{background:rgba(248,113,113,.1);color:var(--red)}
 .saldo-warn{background:rgba(251,191,36,.1);color:var(--yellow)}
+/* PISO DE CAIXA */
+.piso-box{background:var(--surface2);border:1px solid var(--border);border-radius:12px;padding:12px 14px;margin-bottom:4px}
+.piso-lin{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:5px 0;flex-wrap:wrap}
+.piso-lin+.piso-lin{border-top:1px solid rgba(255,255,255,.05)}
+.piso-rot{font-size:12px;color:var(--muted)}
+.piso-val{font-family:'DM Serif Display',serif;font-size:19px}
+.piso-dt{font-size:12px;color:var(--muted);margin-left:6px;font-family:'DM Sans',sans-serif}
+.piso-inp{width:120px;background:var(--surface);border:1.5px solid var(--border);border-radius:8px;padding:6px 8px;color:var(--text);font-family:'DM Sans',sans-serif;font-size:14px;text-align:right;outline:none}
+.piso-inp:focus{border-color:var(--accent)}
+.piso-nota{font-size:11px;color:var(--muted);margin-top:6px}
 /* CHART */
 .chart-wrap{position:relative;height:220px;margin-top:14px}
 /* FILTROS */
@@ -137,6 +147,7 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
         <button class="fbt" onclick="setPeriodo(90,this)">90 dias</button>
       </div>
     </div>
+    <div id="pisoBox" class="piso-box" style="display:none"></div>
     <div class="chart-wrap"><canvas id="chartFluxo"></canvas></div>
   </div>
 
@@ -164,7 +175,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.15-b';
+const APP_VERSION='v2026.12.16-a';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -330,10 +341,14 @@ function fmt(v){return parseFloat(v||0).toLocaleString('pt-BR',{minimumFractionD
 function fmtDate(s){if(!s)return'';const[y,m,d]=s.split('-');return`${d}/${m}/${y}`;}
 function fmtMo(ym){const[y,m]=ym.split('-');return['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'][parseInt(m)-1]+'/'+y.slice(2);}
 function toast(msg,bg,col){const t=document.getElementById('toast');t.textContent=msg;t.style.background=bg;t.style.color=col;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3500);}
-function addDays(dateStr,n){const d=new Date(dateStr+'T00:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10);}
+// Meio-dia em UTC: a data nao muda de dia em fuso nenhum (meia-noite local
+// virava o dia anterior em fuso positivo).
+function addDays(dateStr,n){const d=new Date(dateStr+'T12:00:00Z');d.setUTCDate(d.getUTCDate()+n);return d.toISOString().slice(0,10);}
 
 let dias=30, chartFluxo=null;
-const TODAY=new Date().toISOString().slice(0,10);
+// Data LOCAL de hoje. toISOString() puro da a data em UTC: depois das 21h em
+// Sao Paulo ja era amanha, e o lancamento de amanha entrava no saldo de hoje.
+const TODAY=(d=>new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10))(new Date());
 
 // De onde veio cada evento. Recorrente e estimativa cadastrada a mao;
 // financiamento e parcela contratada; fatura e a soma do que ja foi gasto
@@ -477,6 +492,119 @@ function efeitoEv(e){
   const op=new Set(window._opContas.map(c=>c.id));
   return (op.has(e.account_dest)?v:0)-(op.has(e.account)?v:0);
 }
+// ================= piso de caixa =================
+// Especificacao: claude/piso-de-caixa-e-eventos-unicos.md (16/dez/2026).
+// Ate esta versao a projecao andava de 7 em 7 dias e somava a semana de uma
+// vez: uma saida na segunda e uma entrada na sexta se anulavam, e quatro dias
+// no vermelho viravam uma semana verde. O alerta de negativo olhava o mesmo
+// fechamento semanal. Agora a conta e dia a dia; o grafico continua semanal,
+// mas sai desta serie.
+
+// Saldo de FIM de cada dia, de hoje (dia 0) ate hoje+nDias. Varios eventos no
+// mesmo dia contam juntos: negativo que se resolve no proprio dia nao e piso
+// (o banco tambem ve o fim do dia).
+function serieDiaria(saldoIni, eventos, hoje, nDias){
+  const porDia={};
+  eventos.forEach(e=>{ porDia[e.date]=(porDia[e.date]||0)+efeitoEv(e); });
+  const serie=[]; let s=+saldoIni||0;
+  for(let i=0;i<=nDias;i++){
+    const d=addDays(hoje,i);
+    s=Math.round((s+(porDia[d]||0))*100)/100;
+    serie.push({date:d, saldo:s});
+  }
+  return serie;
+}
+// Menor saldo do periodo e a data. O saldo de agora tambem conta (o piso pode
+// ser hoje). Empate fica com a data mais proxima: so troca se for MENOR.
+function acharPiso(saldoIni, serie, hoje){
+  let p={date:hoje, saldo:Math.round((+saldoIni||0)*100)/100};
+  serie.forEach(x=>{ if(x.saldo<p.saldo) p={date:x.date, saldo:x.saldo}; });
+  return p;
+}
+// Trechos de dias seguidos com saldo de fim de dia negativo.
+function trechosNegativos(saldoIni, serie){
+  const out=[]; let t=null;
+  serie.forEach((x,i)=>{
+    const v=i===0?Math.min(x.saldo, Math.round((+saldoIni||0)*100)/100):x.saldo;
+    if(v<0){
+      if(!t){ t={ini:x.date, fim:x.date, min:v, minDate:x.date}; out.push(t); }
+      t.fim=x.date; if(v<t.min){ t.min=v; t.minDate=x.date; }
+    } else t=null;
+  });
+  return out;
+}
+// Pontos do grafico: hoje, a cada 7 dias e o ultimo dia do periodo (antes os
+// dias depois do ultimo multiplo de 7 ficavam de fora: 29 e 30 no periodo de
+// 30 dias). Cada ponto leva o fechamento E o menor saldo do trecho.
+function pontosSemanais(saldoIni, serie){
+  const nDias=serie.length-1;
+  const cortes=[0]; for(let i=7;i<=nDias;i+=7) cortes.push(i);
+  if(cortes[cortes.length-1]!==nDias) cortes.push(nDias);
+  const pts=[]; let ini=0;
+  cortes.forEach((c,k)=>{
+    let min=Infinity, minDate=serie[c].date;
+    for(let i=ini;i<=c;i++) if(serie[i].saldo<min){ min=serie[i].saldo; minDate=serie[i].date; }
+    if(k===0){ const s0=Math.round((+saldoIni||0)*100)/100; if(s0<=min){ min=s0; minDate=serie[0].date; } }
+    pts.push({ini:serie[ini].date, date:serie[c].date, fecho:serie[c].saldo, min, minDate});
+    ini=c+1;
+  });
+  return pts;
+}
+
+// Margem de seguranca: escolha do Roberto, guardada neste aparelho.
+const MARGEM_KEY='jr_fluxo_margem', MARGEM_PADRAO=2000;
+function lerMargem(){
+  try{ const v=parseFloat(localStorage.getItem(MARGEM_KEY)); if(isFinite(v)&&v>=0) return v; }catch(e){}
+  return MARGEM_PADRAO;
+}
+// "2.000,50", "2000,5", "2000.50" e "R$ 2.000" viram numero.
+function numBR(t){
+  let s=String(t||'').replace(/[^\d,.\-]/g,'');
+  if(s.includes(',')) s=s.replace(/\./g,'').replace(',','.');
+  else if(/\.\d{3}$/.test(s)) s=s.replace(/\./g,'');
+  const v=parseFloat(s); return isFinite(v)?v:NaN;
+}
+let _piso=null;
+function disponivel(piso, margem){ return Math.max(0, Math.round((piso-margem)*100)/100); }
+function renderDisponivel(){
+  const el=document.getElementById('pisoDisp'); if(!el||!_piso) return;
+  const d=disponivel(_piso.saldo, lerMargem());
+  el.textContent='R$ '+fmt(d);
+  el.style.color=d>0?'var(--green)':'var(--red)';
+}
+function mudaMargem(inp){
+  const v=numBR(inp.value);
+  if(!isFinite(v)||v<0){ inp.value=fmt(lerMargem()); return; }
+  try{ localStorage.setItem(MARGEM_KEY, String(v)); }catch(e){}
+  inp.value=fmt(v);
+  renderDisponivel();
+}
+function renderPiso(piso, nDias, ok){
+  const box=document.getElementById('pisoBox'); if(!box) return;
+  box.style.display='';
+  if(!ok){
+    _piso=null;
+    box.innerHTML='<div class="piso-rot" style="color:var(--red)">Os saldos das contas não carregaram: '
+      +'sem o saldo de hoje não dá para calcular o menor saldo. Recarregue a página.</div>';
+    return;
+  }
+  _piso=piso;
+  const fim=addDays(TODAY,nDias);
+  box.innerHTML=
+    '<div class="piso-lin"><span class="piso-rot">Menor saldo projetado</span>'
+     +'<span><span class="piso-val" style="color:'+(piso.saldo<0?'var(--red)':'var(--text)')+'">R$ '+fmt(piso.saldo)+'</span>'
+     +'<span class="piso-dt">em '+(piso.date===TODAY?'hoje':fmtDate(piso.date).slice(0,5))+'</span></span></div>'
+    +'<div class="piso-lin"><span class="piso-rot">Margem de segurança</span>'
+     +'<span>R$ <input class="piso-inp" id="pisoMargem" inputmode="decimal" value="'+esc(fmt(lerMargem()))+'" '
+     +'onchange="mudaMargem(this)" onkeydown="if(event.key===\'Enter\')this.blur()"></span></div>'
+    +'<div class="piso-lin"><span class="piso-rot">Disponível para aplicar</span>'
+     +'<span class="piso-val" id="pisoDisp"></span></div>'
+    +'<div class="piso-nota">Período: próximos '+nDias+' dias, de hoje até '+fmtDate(fim)
+     +'. Saldo de fim de dia, só das contas do total acima (sem a corretora). '
+     +'A projeção só conhece o que está cadastrado; a margem cobre o resto.</div>';
+  renderDisponivel();
+}
+
 async function loadFluxo(){
   try {
     const recs=await sbGet('recorrentes','order=next_date.asc');
@@ -592,44 +720,49 @@ async function loadFluxo(){
     document.getElementById('projCount').textContent=
       `(${eventos.length} eventos · `+Object.keys(rot).filter(k=>porFonte[k])
         .map(k=>porFonte[k]+' '+rot[k]).join(' · ')+')';
-    // Calculate running balance
-    let saldo=parseFloat(window._saldoAtual||0);
-    const alertas=[];
-    const chartLabels=[], chartSaldos=[], chartColors=[];
-    // Add today marker
-    chartLabels.push('Hoje');chartSaldos.push(saldo);chartColors.push(saldo>=0?'rgba(52,211,153,.8)':'rgba(248,113,113,.8)');
-    // Process events day by day
-    const dayMap={};
-    eventos.forEach(e=>{if(!dayMap[e.date])dayMap[e.date]=[];dayMap[e.date].push(e);});
-    // Build chart data (weekly points)
-    let prevDate=TODAY;
-    for(let i=7;i<=dias;i+=7){
-      const d=addDays(TODAY,i);
-      // Sum all events between prevDate and d
-      Object.entries(dayMap).forEach(([date,evs])=>{
-        if(date>prevDate&&date<=d){
-          evs.forEach(e=>{saldo+=efeitoEv(e);});
-        }
-      });
-      chartLabels.push(fmtDate(d).slice(0,5));
-      chartSaldos.push(saldo);
-      chartColors.push(saldo<0?'rgba(248,113,113,.8)':saldo<1000?'rgba(251,191,36,.8)':'rgba(52,211,153,.8)');
-      if(saldo<0) alertas.push({date:d,saldo});
-      prevDate=d;
-    }
+    // Saldo dia a dia (ver serieDiaria). Sem o saldo de hoje (loadSaldos
+    // falhou), nao ha piso: contar a partir de zero seria um numero errado
+    // se passando por certo.
+    const saldoOk=typeof window._saldoAtual==='number' && isFinite(window._saldoAtual);
+    const saldo0=saldoOk?window._saldoAtual:0;
+    const serie=serieDiaria(saldo0, eventos, TODAY, dias);
+    const piso=acharPiso(saldo0, serie, TODAY);
+    renderPiso(piso, dias, saldoOk);
+    const pts=pontosSemanais(saldo0, serie);
+    const corDe=v=>v<0?'rgba(248,113,113,.8)':v<1000?'rgba(251,191,36,.8)':'rgba(52,211,153,.8)';
+    // A barra mostra o fechamento do trecho; a COR vem do pior dia dele, para
+    // a semana que passou pelo vermelho nao sair verde.
+    const chartLabels=pts.map((p,k)=>k===0?'Hoje':fmtDate(p.date).slice(0,5));
+    const chartSaldos=pts.map(p=>p.fecho);
+    const chartColors=pts.map(p=>corDe(p.min));
+    const kPiso=pts.findIndex(p=>piso.date>=p.ini&&piso.date<=p.date);
     // Render chart
     if(chartFluxo)chartFluxo.destroy();
     Chart.defaults.color='#6b7280';Chart.defaults.font.family="'DM Sans',sans-serif";
     const ctx=document.getElementById('chartFluxo').getContext('2d');
-    chartFluxo=new Chart(ctx,{
-      type:'bar',
-      data:{labels:chartLabels,datasets:[{
+    const datasets=[{
         label:'Saldo Projetado',data:chartSaldos,
         backgroundColor:chartColors,
-        borderRadius:4
-      }]},
+        borderColor:pts.map((p,k)=>k===kPiso?'#e8eaf0':'rgba(0,0,0,0)'),
+        borderWidth:pts.map((p,k)=>k===kPiso?2:0),
+        borderRadius:4, order:2
+      }];
+    if(saldoOk) datasets.push({
+        type:'line', label:'Menor saldo', data:pts.map(()=>piso.saldo),
+        borderColor:piso.saldo<0?'#f87171':'#fbbf24', borderWidth:1.5, borderDash:[6,4],
+        pointRadius:0, pointHoverRadius:0, fill:false, order:1
+      });
+    chartFluxo=new Chart(ctx,{
+      type:'bar',
+      data:{labels:chartLabels,datasets},
       options:{responsive:true,maintainAspectRatio:false,
-        plugins:{legend:{display:false},tooltip:{callbacks:{label:v=>'R$ '+fmt(v.raw)}}},
+        plugins:{legend:{display:false},tooltip:{callbacks:{
+          label:v=>v.dataset.type==='line'
+            ? 'Menor saldo do período: R$ '+fmt(v.raw)+' em '+fmtDate(piso.date).slice(0,5)
+            : (v.dataIndex===0?'Fim de hoje: R$ ':'Fechamento: R$ ')+fmt(v.raw),
+          afterLabel:v=>{ if(v.dataset.type==='line') return '';
+            const p=pts[v.dataIndex]; return 'Pior dia do trecho: R$ '+fmt(p.min)+' em '+fmtDate(p.minDate).slice(0,5); }
+        }}},
         scales:{
           x:{ticks:{color:'#6b7280',font:{size:10}},grid:{color:'rgba(255,255,255,.04)'}},
           y:{ticks:{color:'#6b7280',font:{size:10},callback:v=>'R$'+(v>=1000||v<=-1000?(v/1000).toFixed(0)+'k':v)},grid:{color:'rgba(255,255,255,.06)'},
@@ -638,13 +771,15 @@ async function loadFluxo(){
         }
       }
     });
-    // Render alerts
+    // Alerta de negativo: olha cada dia, nao o fechamento da semana.
+    const alertas=saldoOk?trechosNegativos(saldo0, serie):[];
     const alertaBox=document.getElementById('alertaBox');
     if(alertas.length){
+      const per=a=>a.ini===a.fim?fmtDate(a.ini):`de ${fmtDate(a.ini)} a ${fmtDate(a.fim)}`;
       alertaBox.style.display='block';
       alertaBox.innerHTML=`<div class="alerta-neg">
         <div class="alerta-title">⚠ Saldo pode ficar negativo!</div>
-        ${alertas.slice(0,5).map(a=>`<div class="alerta-item">📅 ${fmtDate(a.date)} — Saldo projetado: <strong style="color:var(--red)">R$ ${fmt(a.saldo)}</strong></div>`).join('')}
+        ${alertas.slice(0,5).map(a=>`<div class="alerta-item">📅 ${per(a)} — menor saldo: <strong style="color:var(--red)">R$ ${fmt(a.min)}</strong> em ${fmtDate(a.minDate).slice(0,5)}</div>`).join('')}
         ${alertas.length>5?`<div class="alerta-item" style="color:var(--muted)">+${alertas.length-5} outros períodos negativos</div>`:''}
       </div>`;
     } else {alertaBox.style.display='none';}
