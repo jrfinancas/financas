@@ -1,0 +1,16 @@
+# Lê o extrato do banco (Open Finance, via Meu Pluggy) todo dia às 8h30 de São Paulo.
+# A função grava na área de espera of_staging; nada vai para os lançamentos.
+# Se a leitura falhar (autorização vencida, banco fora, zero contas), a função
+# responde erro, este job falha e o GitHub avisa por e-mail. Sem --retry de
+# propósito: o curl repete em 503 e a nova chamada cairia na trava de 1 hora.
+name: openfinance
+on:
+  schedule:
+    - cron: "30 11 * * *"
+  workflow_dispatch:
+jobs:
+  ler:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ler o extrato do banco
+        run: curl -fsS -X POST https://tggtktjblunlbsjbhlls.supabase.co/functions/v1/sync-openfinance
