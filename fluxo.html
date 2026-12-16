@@ -175,7 +175,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.16-b';
+const APP_VERSION='v2026.12.16-c';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -624,6 +624,8 @@ async function loadFluxo(){
       // Unica ja lancada ou pulada fica na lista como registro e sai da
       // projecao (o lancamento, se houve, ja esta no saldo).
       if(unicaFeita(r)) continue;
+      // Desligada no interruptor da tela de Recorrentes: fica na lista, sai daqui.
+      if(r.ativo===false) continue;
       // Cada ocorrencia sai da data BASE (n-esima), nunca da anterior: iterar
       // sobre a data ja deslocada fixava o erro (31/jan -> 3/mar -> 3/abr).
       const base=r.next_date;

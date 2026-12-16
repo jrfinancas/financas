@@ -2,6 +2,18 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-16 — Duet: interruptor de ligar/desligar nas Recorrentes e Única no banco
+
+**Feito** (spec `claude/piso-de-caixa-e-eventos-unicos.md`, parte B; o Roberto escolheu criar o interruptor, que a spec dava como existente e não existia)
+- Banco (SQL Editor do Supabase, 16/12 ~16h20): `recorrentes_frequency_check` refeita para aceitar `once` além das seis frequências que já existiam (antes salvar uma Única era recusado). Coluna nova `recorrentes.ativo boolean not null default true`; as 31 recorrentes ficaram ligadas. Nenhum grant novo; anon segue sem privilégio na tabela. Para desfazer: refazer a restrição sem `once` (só se não houver Única gravada) e `drop column ativo`.
+- `lancamentos.html` v2026.12.16-b: botão Desligar/Ligar em cada cartão (`toggleRec`, grava só `ativo`). Desligada: cartão esmaecido com "Desligada · fora do Fluxo de Caixa", sem Lançar e Pular, fora do aviso de vencimento; Editar e excluir seguem. Editar não mexe na marca. `recLigada(r)` trata registro sem marca como ligado.
+- `fluxo.html` v2026.12.16-c: no laço de recorrentes, `ativo === false` é pulada.
+- Testes (jsdom, nada gravado): desligada sai da projeção e não pesa no piso, ligada e sem marca continuam; botão nas duas situações; aviso ignora desligada; desligar e religar gravam só a marca; editar não religa. Testes anteriores repetidos: frequências idênticas à versão 16-b, Única, parte A (28 ok).
+
+**Aberto**
+- Teste no ar com dados reais (salvar uma Única de verdade, desligar e religar uma recorrente) depende do PIN.
+- Defeito antigo do `end_date` por ocorrência continua aberto (ver bloco da parte B).
+
 ## 2026-12-16 — Duet: frequência Única nas Recorrentes (parte B)
 
 **Feito** (spec `claude/piso-de-caixa-e-eventos-unicos.md`, parte B; sem mudança no banco)
@@ -10,8 +22,7 @@ Mais recente em cima. Repositório público: nada de valores, contas, contratos 
 - Testes (jsdom, nada gravado): casos de `claude/fluxo-recorrentes.md` levados para datas futuras (31/jan e 30/jan mensal, trimestral, semestral, 29/fev anual, controle do dia 10), mais diária e semanal: lista de eventos idêntica à da versão 16-a, com 1.200 dias de período. Única: futura aparece uma vez na data e baixa o piso; passada não aparece; lançada ou pulada sai; reeditada volta; fora do período não aparece. Tela de Recorrentes: select, nome escapado, lançar e pular gravam o histórico sem avançar a data. Parte A repetida: 28 conferências ok.
 
 **Aberto**
-- O interruptor de ativo/inativo das recorrentes que a spec dá como existente **não existe** no código (nem filtro de ativo no Fluxo). Criar exige coluna nova em `recorrentes`: não feito, aguardando decisão.
-- Não conferido se o banco aceita o valor `once` em `recorrentes.frequency` (sem acesso ao Supabase nesta sessão). Se houver restrição, salvar uma Única dá erro na tela e nada é gravado.
+- ~~Interruptor de ativo/inativo inexistente~~ e ~~banco recusando `once`~~: resolvidos no bloco acima.
 - Defeito antigo achado, não corrigido (mudaria a saída das outras frequências): o laço de projeção não respeita `end_date` por ocorrência; só descarta a recorrente se ela já terminou antes de hoje. Recorrente que termina dentro do período continua projetada depois do fim.
 
 ## 2026-12-16 — Duet: piso de caixa no Fluxo de Caixa (parte A)

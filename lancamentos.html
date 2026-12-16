@@ -327,6 +327,8 @@ nav a.active, nav a:hover { background: var(--surface2); color: var(--accent); }
 .recact.edit   { background: var(--surface); color: var(--muted); border: 1px solid var(--border); }
 .recact.del    { background: rgba(248,113,113,.1); color: var(--red); }
 .recact.skip   { background: rgba(251,191,36,.12); color: var(--yellow); }
+.recact.tog    { background: var(--surface); color: var(--muted); border: 1px solid var(--border); }
+.recact.tog.on { background: rgba(79,142,247,.15); color: var(--accent); border-color: transparent; }
 
 /* ============================================================
    FX
@@ -942,7 +944,7 @@ document.addEventListener('focusout',function(e){
 // ============================================================
 const SB  = 'https://tggtktjblunlbsjbhlls.supabase.co';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRnZ3RrdGpibHVubGJzamJobGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyODM0MTksImV4cCI6MjA5MTg1OTQxOX0.POdSpd63K5WfCoLWn0LwqSm5SFRTOSEukLGRExCrP_o';
-const APP_VERSION = 'v2026.12.16-a';  // atualizar a cada publicação
+const APP_VERSION = 'v2026.12.16-b';  // atualizar a cada publicação
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 const PROXY = SB + '/functions/v1/analyze-receipt';
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
@@ -3103,6 +3105,9 @@ const FLAB={daily:'Diária',weekly:'Semanal',monthly:'Mensal',quarterly:'Trimest
 // Unica (once): acontece uma vez, na data marcada. Lancar ou pular grava a data
 // no historico e NAO avanca; o cartao fica como registro e sai do Fluxo de Caixa.
 // Para repetir no ano seguinte (IPVA com valor novo), edita a data.
+// Interruptor de ligar/desligar: desligada continua na lista e sai do Fluxo de
+// Caixa e dos avisos de vencimento. Sem marca (registro antigo) conta como ligada.
+function recLigada(r){ return r.ativo!==false; }
 function unicaFeita(r){
   return r.frequency==='once' &&
     ((r.launch_history||[]).includes(r.next_date) || (r.skip_history||[]).includes(r.next_date));
@@ -3122,7 +3127,7 @@ function recCatTxt(r){
 }
 function renderRecs() {
   document.getElementById('recCount').textContent=`(${recs.length})`;
-  const alerts=recs.filter(r=>!unicaFeita(r) && !(r.end_date && r.end_date<TODAY) && daysUntil(r.next_date)<=r.alert_days);
+  const alerts=recs.filter(r=>recLigada(r) && !unicaFeita(r) && !(r.end_date && r.end_date<TODAY) && daysUntil(r.next_date)<=r.alert_days);
   const ab=document.getElementById('recAlert');
   if(alerts.length){ab.style.display='block';ab.innerHTML=`<div style="background:rgba(251,191,36,.1);border:1px solid rgba(251,191,36,.3);border-radius:10px;padding:12px 14px;font-size:13px;color:var(--yellow)">⚠ ${alerts.length} recorrente(s) vencem em breve: ${alerts.map(r=>escH(r.name)).join(', ')}</div>`;}
   else ab.style.display='none';
@@ -3144,7 +3149,9 @@ function renderRecs() {
     if(r.end_date && r.end_date < TODAY) sc='ended';
     const feita=unicaFeita(r);
     if(feita) sc='ended';
-    const txtFim=feita?((r.launch_history||[]).includes(r.next_date)?'✓ Lançada em ':'⏭ Pulada em ')+fmtDate(r.next_date):'✓ Encerrada';
+    const ligada=recLigada(r);
+    if(!ligada) sc='ended';
+    const txtFim=!ligada?'⏸ Desligada · fora do Fluxo de Caixa':feita?((r.launch_history||[]).includes(r.next_date)?'✓ Lançada em ':'⏭ Pulada em ')+fmtDate(r.next_date):'✓ Encerrada';
     return `<div class="reccard ${sc}" style="${sc==='ended'?'opacity:0.5':''}">
       <div class="rechd">
         <div><div class="recname">${escH(r.name)}${estBadge}${skipBadge}</div>
@@ -3155,8 +3162,9 @@ function renderRecs() {
       </div>
       ${r.memo?`<div style="font-size:11px;color:var(--muted);margin-bottom:8px">${escH(r.memo)}</div>`:''}
       <div class="recacts">
-        ${feita?'':`<button class="recact launch" onclick="launchRec(${r.id})">▶ Lançar</button>
+        ${(feita||!ligada)?'':`<button class="recact launch" onclick="launchRec(${r.id})">▶ Lançar</button>
         <button class="recact skip" onclick="skipRec(${r.id})" title="${r.frequency==='once'?'Tira da projeção sem lançar':'Avança para a próxima data sem lançar'}">⏭ Pular</button>`}
+        <button class="recact tog${ligada?'':' on'}" onclick="toggleRec(${r.id})" title="${ligada?'Tira do Fluxo de Caixa sem apagar':'Volta a entrar no Fluxo de Caixa'}">${ligada?'⏸ Desligar':'▶ Ligar'}</button>
         <button class="recact edit" onclick="editRec(${r.id})">✎ Editar</button>
         <button class="recact del" onclick="delRec(${r.id})">✕</button>
       </div>
@@ -3178,6 +3186,18 @@ async function skipRec(id) {
     await sbUpd('recorrentes',r.id,{next_date:prox, skip_history:[...(r.skip_history||[]), r.next_date]});
     sync('ok');
     toast(unica?`⏭ ${r.name}: ${atual} pulado · fora da projeção`:`⏭ ${r.name}: ${atual} pulado · próximo em ${fmtDate(prox)}`,'#fbbf24','#0d0f14');
+    await loadRecs();
+  }catch(e){ sync('err'); toast('✕ Erro: '+e.message,'var(--red)','white'); }
+}
+
+// Liga ou desliga a recorrente. Desligar nao apaga nada nem mexe nas datas.
+async function toggleRec(id) {
+  const r=recs.find(x=>x.id===id); if(!r) return;
+  const ligar=!recLigada(r);
+  try{
+    await sbUpd('recorrentes',r.id,{ativo:ligar});
+    sync('ok');
+    toast(ligar?`▶ ${r.name} ligada · volta ao Fluxo de Caixa`:`⏸ ${r.name} desligada · fora do Fluxo de Caixa`,'var(--accent)','white');
     await loadRecs();
   }catch(e){ sync('err'); toast('✕ Erro: '+e.message,'var(--red)','white'); }
 }
