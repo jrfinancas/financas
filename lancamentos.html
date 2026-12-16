@@ -483,6 +483,10 @@ nav a.active, nav a:hover { background: var(--surface2); color: var(--accent); }
     <button class="tab" onclick="goTab('ir',this)"><i>🧾</i>IR</button>
     <button class="tab" onclick="goTab('recorrentes',this)"><i>🔁</i>Recorrentes</button>
     <button class="tab" onclick="goTab('history',this)"><i>📋</i>Histórico</button>
+    <!-- E-mails: a captura de recibos do Gmail e os pendentes do Claude
+         ficam aqui dentro de Lancamentos (v2026.12.16-c). A tela continua
+         sendo emails.html porque e o endereco de volta do login do Google. -->
+    <a class="tab" href="emails.html" style="text-decoration:none"><i>📧</i>E-mails</a>
   </div>
 
   <!-- ======== NORMAL ======== -->
@@ -944,7 +948,7 @@ document.addEventListener('focusout',function(e){
 // ============================================================
 const SB  = 'https://tggtktjblunlbsjbhlls.supabase.co';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRnZ3RrdGpibHVubGJzamJobGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyODM0MTksImV4cCI6MjA5MTg1OTQxOX0.POdSpd63K5WfCoLWn0LwqSm5SFRTOSEukLGRExCrP_o';
-const APP_VERSION = 'v2026.12.16-b';  // atualizar a cada publicação
+const APP_VERSION = 'v2026.12.16-c';  // atualizar a cada publicação
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 const PROXY = SB + '/functions/v1/analyze-receipt';
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
@@ -1194,6 +1198,14 @@ function checkReset() {
 // ============================================================
 function startApp() {
   sync('ok');
+  // Volta da aba E-mails: lancamentos.html?tab=recorrentes abre a aba pedida
+  try{
+    const qt=new URLSearchParams(location.search).get('tab');
+    if(qt && ['normal','split','cambio','payslip','ir','recorrentes','history'].indexOf(qt)>=0){
+      const b=[...document.querySelectorAll('.tabs .tab')].find(x=>(x.getAttribute('onclick')||'').indexOf("'"+qt+"'")>=0);
+      if(b) setTimeout(()=>goTab(qt,b),0);
+    }
+  }catch(e){}
   loadPayees();
   loadRecs();
   // A tabela 'categorias' manda nas listas e na regra do IR. Busca aqui,

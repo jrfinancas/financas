@@ -2,6 +2,21 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-16 (noite) — Duet: captura de e-mails (valor sumido, avisos do Google) e aba E-mails em Lançamentos
+
+**Feito** (pedido do Roberto, 16/12; fora dos três gatilhos: nada no banco, nas funções do Supabase ou no Worker)
+- Causa provável do "não captou o valor": compras encaminhadas pelo Mail do iPhone chegam à caixa do app com uma parte só, em HTML, sem texto simples. O texto que ia para a IA era o que o Worker devolve (resumo curto ou HTML cru) e o total ficava de fora; a IA respondia sem valor (todas as análises de 16/12 com status 200). O código do Worker não está acessível (não está no repo, painel da Cloudflare sem login), por isso a correção é no app.
+- Causa do "spam": avisos do próprio Google chegaram à caixa do app entre 28/11 e 13/12 (alerta de login, Google Pay, conta, Cloud, Gemini, dicas) e o app mandava todo e-mail não lido para a IA.
+- `emails.html` v2026.12.16-a: `textoDoEmail` lê a mensagem inteira direto na API do Gmail (`messages/{id}?format=full`, mesmo token e escopo já usados para o PDF), decodifica com o charset da parte, converte HTML em texto (`DOMParser`, tira style/script/head) e fica com o mais completo entre HTML e texto simples. Se o Gmail falhar, usa o corpo do Worker, limpo se for HTML. Texto para a IA até 50 mil caracteres. O final do cartão também é procurado nesse texto limpo.
+- `avisoSemCompra`: remetente de domínio google.com sem palavra de compra no assunto (recibo, pedido, compra, pagamento, fatura, assinatura, cobrança, renovação e equivalentes em inglês) não vai para a IA; vira uma linha curta com "Analisar mesmo assim" e "Ignorar". Recibo do Google Play continua indo.
+- Resposta da IA sem valor (> 0): linha curta "Não achei valor de compra" com "Lançar mesmo assim" (abre o formulário de sempre) e "Ignorar". Pendentes do Claude não passam por isso. Textos novos para innerHTML escapados com `esc`/`jsa` (regra 7).
+- Aba E-mails dentro de Lançamentos: `lancamentos.html` v2026.12.16-c ganhou a aba "📧 E-mails" na barra (vai para `emails.html`, que continua sendo o endereço de volta do login do Google, sem mudança no console do Google). `emails.html` mostra a mesma barra de abas com E-mails marcada e o caminho Início › Lançamentos › E-mails; cada aba volta para `lancamentos.html?tab=...`, que `startApp` abre. `index.html` v2026.12.16-a: saiu o cartão separado "Captura de Emails"; o de Lançamentos cita E-mails. `lancamentos.html` não tem dono; mexido aqui só na barra de abas e no início do `startApp`.
+- Testes (jsdom, nada gravado): HTML de encaminhamento com 52 mil caracteres de estilo vira texto curto com o total e o final do cartão; mensagem multipart com texto simples de uma linha e HTML em ISO-8859-1 fica com o HTML, acentos certos; anexo ignorado; Gmail recusando cai no corpo do Worker limpo; filtro de remetentes (alerta de login, Google Pay e Gemini barrados; Google Play com recibo, Yahoo e outros domínios passam). Conferido no Gmail do app: um recibo encaminhado pelo iPhone tem cerca de 67 mil caracteres em HTML e cerca de 11 mil em texto, com o total dentro.
+
+**Aberto**
+- Teste no ar com os e-mails reais depende do aparelho onde o Gmail do app está conectado (neste Chrome não há conexão) e do PIN.
+- O Worker segue devolvendo os não lidos da caixa inteira; se os avisos do Google incomodarem, um filtro no próprio Gmail do app (arquivar remetentes do Google) resolve na origem.
+
 ## 2026-12-16 — Duet: interruptor de ligar/desligar nas Recorrentes e Única no banco
 
 **Feito** (spec `claude/piso-de-caixa-e-eventos-unicos.md`, parte B; o Roberto escolheu criar o interruptor, que a spec dava como existente e não existia)

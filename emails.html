@@ -85,6 +85,13 @@ document.addEventListener('focusout',function(e){
   .btn-google{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;padding:13px;background:#fff;border:none;border-radius:12px;color:#333;font-family:'DM Sans',sans-serif;font-size:15px;font-weight:600;cursor:pointer;margin-bottom:0}
   .email-card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:14px;margin-bottom:10px}
   .email-card.done{opacity:.4}
+  .email-card.semcompra{opacity:.7;padding:10px 14px}
+  .email-card.semcompra .email-preview{display:none}
+  .ltabs{display:flex;gap:3px;overflow-x:auto;scrollbar-width:none;background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:4px;margin-bottom:16px}
+  .ltabs::-webkit-scrollbar{display:none}
+  .ltabs a{flex:0 0 auto;padding:8px 10px;border-radius:8px;color:var(--muted);text-decoration:none;font-size:12px;font-weight:500;text-align:center}
+  .ltabs a i{display:block;font-size:15px;margin-bottom:2px;font-style:normal}
+  .ltabs a.on{background:var(--surface2);color:var(--accent)}
   .email-from{font-size:11px;color:var(--muted);margin-bottom:3px}
   .email-subject{font-size:14px;font-weight:600;margin-bottom:6px}
   .email-preview{font-size:12px;color:var(--muted);margin-bottom:12px;line-height:1.4;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
@@ -113,11 +120,24 @@ document.addEventListener('focusout',function(e){
 <nav>
   <a href="index.html">&#8592; In&iacute;cio</a>
   <span style="color:var(--border)">&#8250;</span>
-  <span class="cur">&#128231; Emails</span>
+  <a href="lancamentos.html">Lan&ccedil;amentos</a>
+  <span style="color:var(--border)">&#8250;</span>
+  <span class="cur">&#128231; E-mails</span>
   <span id="appVer" title="Versão carregada" style="font-size:10px;color:var(--muted);opacity:.6;margin-left:auto;align-self:center"></span>
   </nav>
 
 <div class="page">
+  <!-- Mesma barra de abas de Lancamentos: E-mails e uma aba de la -->
+  <div class="ltabs">
+    <a href="lancamentos.html?tab=normal"><i>📝</i>Normal</a>
+    <a href="lancamentos.html?tab=split"><i>✂️</i>Dividido</a>
+    <a href="lancamentos.html?tab=cambio"><i>🌍</i>Câmbio</a>
+    <a href="lancamentos.html?tab=payslip"><i>💼</i>Holerite</a>
+    <a href="lancamentos.html?tab=ir"><i>🧾</i>IR</a>
+    <a href="lancamentos.html?tab=recorrentes"><i>🔁</i>Recorrentes</a>
+    <a href="lancamentos.html?tab=history"><i>📋</i>Histórico</a>
+    <a class="on" href="#"><i>📧</i>E-mails</a>
+  </div>
   <h1>&#128231; Captura de Emails</h1>
   <p class="sub">L&ecirc; emails do <strong>financasjrs@gmail.com</strong> e sugere lan&ccedil;amentos com IA</p>
 
@@ -156,7 +176,7 @@ document.addEventListener('focusout',function(e){
 <div class="toast" id="toast"></div>
 
 <script>
-var APP_VERSION='v2026.12.14-a';
+var APP_VERSION='v2026.12.16-a';
 document.addEventListener('DOMContentLoaded',function(){
   var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;
   // Esta tela não tinha login próprio; o auth.js injeta o dele.
@@ -210,7 +230,7 @@ function cardFromText(t){
   return m ? m[1] : null;
 }
 function acctFromEmail(sug, email){
-  var l4 = sug.card_last4 || cardFromText(sug.memo) || cardFromText(email && email.body)
+  var l4 = sug.card_last4 || cardFromText(sug.memo) || cardFromText(email && email._texto) || cardFromText(email && email.body)
         || cardFromText(email && email.preview) || cardFromText(email && email.subject);
   if(!l4) return null;
   l4 = String(l4).replace(/\D/g,'').slice(-4);
@@ -576,15 +596,120 @@ async function fetchAttachment(messageId, attachmentId, token) {
   return String(d.data||'').replace(/-/g,'+').replace(/_/g,'/');
 }
 
-async function getSuggestion(idx) {
+// ============================================================
+// TEXTO COMPLETO DO E-MAIL (v2026.12.16-a)
+// E-mail encaminhado pelo iPhone vem so em HTML (nenhuma parte de texto
+// simples). O que chegava a IA era o resumo curto ou o HTML cru, e o
+// total da compra ficava de fora: a sugestao vinha sem valor. Agora o
+// app le a mensagem inteira direto no Gmail (o mesmo acesso usado para
+// o PDF), transforma o HTML em texto e manda so o texto.
+// ============================================================
+function pareceHTML(s){ return /<(html|body|div|table|p|br|span|td)\b/i.test(String(s||'')); }
+function htmlParaTexto(html){
+  try{
+    var d = new DOMParser().parseFromString(String(html||''), 'text/html');
+    d.querySelectorAll('style,script,head,title,noscript,template').forEach(function(e){ e.remove(); });
+    d.querySelectorAll('br,p,div,tr,li,h1,h2,h3,h4,h5,table,blockquote').forEach(function(e){ e.append('\n'); });
+    d.querySelectorAll('td,th').forEach(function(e){ e.append(' '); });
+    var t = d.body ? d.body.textContent : '';
+    return String(t||'').replace(/\u00a0/g,' ').replace(/[ \t\r\f\v]+/g,' ')
+      .replace(/ *\n */g,'\n').replace(/\n{2,}/g,'\n').trim();
+  }catch(e){
+    return String(html||'').replace(/<style[\s\S]*?<\/style>/gi,' ').replace(/<[^>]+>/g,' ').replace(/\s+/g,' ').trim();
+  }
+}
+function charsetDaParte(p){
+  var hs = (p && p.headers) || [];
+  for (var i=0;i<hs.length;i++){
+    if (String(hs[i].name).toLowerCase()==='content-type'){
+      var m = String(hs[i].value).match(/charset="?([^";\s]+)/i);
+      if (m) return m[1].toLowerCase();
+    }
+  }
+  return 'utf-8';
+}
+function b64urlParaTexto(data, charset){
+  var bin = atob(String(data).replace(/-/g,'+').replace(/_/g,'/'));
+  var bytes = new Uint8Array(bin.length);
+  for (var i=0;i<bin.length;i++) bytes[i] = bin.charCodeAt(i);
+  try { return new TextDecoder(charset||'utf-8').decode(bytes); }
+  catch(e){ return new TextDecoder('utf-8').decode(bytes); }
+}
+async function textoCompletoGmail(messageId, token){
+  if (!messageId || !token) return '';
+  var u = 'https://gmail.googleapis.com/gmail/v1/users/me/messages/'+encodeURIComponent(messageId)+'?format=full';
+  var r = await fetch(u, { headers:{'Authorization':'Bearer '+token} });
+  if (!r.ok) throw new Error('Gmail: HTTP '+r.status);
+  var m = await r.json();
+  var plain = [], html = [];
+  (function walk(p){
+    if (!p) return;
+    var mt = String(p.mimeType||'').toLowerCase();
+    if (p.body && p.body.data && !p.filename){
+      var txt = b64urlParaTexto(p.body.data, charsetDaParte(p));
+      if (mt === 'text/plain') plain.push(txt);
+      else if (mt === 'text/html') html.push(txt);
+    }
+    (p.parts||[]).forEach(walk);
+  })(m.payload);
+  var deHtml = html.length ? htmlParaTexto(html.join('\n')) : '';
+  var simples = plain.join('\n').trim();
+  if (pareceHTML(simples)) simples = htmlParaTexto(simples);
+  // Fica com o mais completo; o texto simples de alguns remetentes e so um aviso curto
+  return deHtml.length > simples.length ? deHtml : simples;
+}
+async function textoDoEmail(email){
+  if (email._texto) return email._texto;
+  var t = '';
+  try { t = await textoCompletoGmail(email.message_id, await getValidToken()); } catch(e){ t = ''; }
+  if (!t) {
+    t = String(email.body || email.preview || '');
+    if (pareceHTML(t)) t = htmlParaTexto(t);
+  }
+  email._texto = t;
+  return t;
+}
+
+// Avisos do proprio Google (alerta de login, conta, Google Pay, Cloud,
+// Gemini, dicas) chegam a caixa do app e nao sao compras. Nao vao para a
+// IA; aparecem numa linha curta, com Ignorar e Analisar mesmo assim.
+function avisoSemCompra(email){
+  var de = String(email.from||'').toLowerCase();
+  var assunto = String(email.subject||'').toLowerCase();
+  var doGoogle = /@([a-z0-9-]+\.)*google\.com\b/.test(de);
+  var temCompra = /recibo|pedido|compra|pagamento|fatura|assinatura|cobran|renova|receipt|order|invoice|payment|subscription/.test(assunto);
+  return doGoogle && !temCompra;
+}
+function linhaSemCompra(idx, email, motivo, botaoMais){
+  var b = 'padding:8px 12px;border-radius:8px;font-size:12px;cursor:pointer;';
+  document.getElementById('sug'+idx).innerHTML =
+    '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--muted);padding:6px 0">'
+    + '<span style="flex:1;min-width:180px">'+esc(motivo)+'</span>'
+    + '<button style="'+b+'background:rgba(79,142,247,.1);border:1px solid rgba(79,142,247,.2);color:var(--accent)" onclick="'+botaoMais+'">'+(botaoMais.indexOf('forcaForm')===0?'Lan\u00e7ar mesmo assim':'Analisar mesmo assim')+'</button>'
+    + '<button class="btn-skip" style="'+b+'" onclick="skip('+idx+','+jsa(email.message_id)+')">Ignorar</button>'
+    + '</div>';
+  document.getElementById('ec'+idx).classList.add('semcompra');
+}
+function forcaForm(idx){
+  var card = document.getElementById('ec'+idx);
+  card.classList.remove('semcompra');
+  renderSuggestion(idx, card._sug || {}, card._email);
+}
+
+async function getSuggestion(idx, forcar) {
   var card = document.getElementById('ec'+idx);
   var sugDiv = document.getElementById('sug'+idx);
   var email = card._email;
   var hasPDF = email.has_pdf && email.attachments && email.attachments.length > 0;
+  if (!forcar && !hasPDF && avisoSemCompra(email)) {
+    linhaSemCompra(idx, email, 'Aviso do Google, n\u00e3o \u00e9 compra.', 'getSuggestion('+idx+',true)');
+    return;
+  }
   sugDiv.innerHTML = '<div style="text-align:center;padding:10px;color:var(--muted)"><span class="spin">\u27f3</span> '+(hasPDF ? 'Lendo PDF...' : 'Analisando...')+'</div>';
   try {
     // Texto completo do email (sem cortes) direto para a Edge Function
-    var texto = 'De: '+(email.from||'')+'\nAssunto: '+(email.subject||'')+'\n\n'+(email.body||email.preview||'');
+    var corpo = await textoDoEmail(email);
+    var texto = 'De: '+(email.from||'')+'\nAssunto: '+(email.subject||'')+'\n\n'+corpo.slice(0, 50000);
     var payload = { type:'email', text: texto };
 
     if (hasPDF) {
@@ -602,6 +727,12 @@ async function getSuggestion(idx) {
     });
     var sug = await r.json();
     if (sug && sug.error) throw new Error(sug.error);
+    card._sug = sug;
+    // Sem valor de compra: em vez do formulario vazio, uma linha curta
+    if (!forcar && !(Number(sug.amount) > 0)) {
+      linhaSemCompra(idx, email, 'N\u00e3o achei valor de compra neste e-mail (parece aviso ou propaganda).', 'forcaForm('+idx+')');
+      return;
+    }
     renderSuggestion(idx, sug, email);
   } catch(e) {
     sugDiv.innerHTML = '<div style="color:var(--red);font-size:13px">\u26a0 '+esc(e.message)+'</div>'
