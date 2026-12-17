@@ -22,8 +22,12 @@ Pedido do Roberto em 17/12 (especificação do Claude do chat). Fora dos três g
 
 **Para o Claude (chat) revisar** (camada 2): `ajustaFormResg`, `onTipoResg`, `calcResg`, `salvarResgate` (desvio no início) e `salvarReclass`, mais `rotuloMov` e `pedeExcluirMov`. Não mexi em aplicação, cupom, atualização de preços nem na lista de ativos.
 
-**Aberto**
-- O valor da poupança no módulo é de antes do último aniversário (último registro em meados de novembro); o saldo de partida da conta nova espera o Roberto informar o saldo do aniversário.
+**Migração executada em 17/12 (~12h30 em SP), SQL Editor do Supabase, um único bloco que para se algo sair do esperado**
+- Posição do ativo da poupança atualizada para o saldo do aniversário informado pelo Roberto (lido no app do banco), com o ponto do dia em `posicoes_hist`, para o ganho acumulado sair certo no movimento.
+- Conta nova `poupanca-santander` ("Poupança Santander", tipo `investimento`, banco Santander, `data_base` 17/12, `saldo_base` = `saldo_inicial` = `saldo_atual` = esse saldo).
+- Movimento `reclassificacao` gravado (valor, custo baixado, ganho, `conta_id` da conta nova, memo de reclassificação) e ativo baixado (`ativo=false`, `resgatado`, `data_resgate` 17/12, posição zerada). Os mesmos campos que a tela grava.
+- Conferido depois, no banco: total dos ativos em carteira caiu exatamente o saldo que a conta nova passou a mostrar (diferença zero ao centavo); 27 → 26 ativos; quantidade de lançamentos de caixa igual antes e depois (nenhum criado). Pela regra da tela, conta de tipo investimento fica fora do total operacional, da projeção e do piso do Fluxo de Caixa. Conferência visual nas telas, com PIN: não feita.
+- Desfazer: `update ativos set ativo=true, resgatado=false, data_resgate=null` e restaurar a posição; apagar o movimento de reclassificação e a conta `poupanca-santander` (sem lançamentos).
 
 ## 2026-12-17 — Duet: Open Finance, FASE 1 (sondagem) CONCLUÍDA — AGUARDA O CLAUDE (CHAT) FECHAR A FASE 2
 
