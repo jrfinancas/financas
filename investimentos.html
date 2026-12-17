@@ -269,18 +269,19 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
       <div><label class="fl2">Data</label><input type="date" class="fi2" id="rgData"></div>
       <div><label class="fl2">Tipo</label><select class="fi2" id="rgTipo" onchange="onTipoResg()">
         <option value="total">Resgate total</option><option value="parcial">Resgate parcial</option>
+        <option value="reclass">Reclassificação para conta (sem caixa)</option>
       </select></div>
     </div>
     <div class="fr2">
-      <div><label class="fl2">Valor bruto recebido R$</label><input type="number" step="0.01" class="fi2" id="rgValor" oninput="calcResg()"></div>
-      <div><label class="fl2">IR / IOF retido R$</label><input type="number" step="0.01" class="fi2" id="rgIR" placeholder="0,00" oninput="calcResg()"></div>
+      <div><label class="fl2" id="rgValorLbl">Valor bruto recebido R$</label><input type="number" step="0.01" class="fi2" id="rgValor" oninput="calcResg()"></div>
+      <div id="rgIRWrap"><label class="fl2">IR / IOF retido R$</label><input type="number" step="0.01" class="fi2" id="rgIR" placeholder="0,00" oninput="calcResg()"></div>
     </div>
     <div class="fr2">
-      <div style="grid-column:1/-1"><label class="fl2">Dinheiro entrou em</label><select class="fi2" id="rgConta"></select></div>
+      <div style="grid-column:1/-1"><label class="fl2" id="rgContaLbl">Dinheiro entrou em</label><select class="fi2" id="rgConta"></select></div>
     </div>
     <div id="rgResumo" style="background:var(--surface2);border-radius:10px;padding:12px;font-size:12px;line-height:1.7;margin-bottom:14px"></div>
     <div style="display:flex;gap:8px">
-      <button class="btn pri" style="flex:1" onclick="salvarResgate()">✓ Registrar resgate</button>
+      <button class="btn pri" style="flex:1" id="rgBtn" onclick="salvarResgate()">✓ Registrar resgate</button>
       <button class="btn" onclick="fecharResgate()">Cancelar</button>
     </div>
   </div>
@@ -438,7 +439,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.15-a';
+const APP_VERSION='v2026.12.17-a';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -916,7 +917,8 @@ let _cpAtivo=null;
 //    melhor avisar e deixar o ✎ Ajuste corrigir do que quebrar calado.
 let _mvAtivo=null, _mvAlvo=null, _mvCaixa=[];
 const rotuloMov = t => ({cupom:'Cupom / juros', resgate_total:'Resgate total',
-                         resgate_parcial:'Resgate parcial'})[t] || t;
+                         resgate_parcial:'Resgate parcial',
+                         reclassificacao:'Reclassificação para conta'})[t] || t;
 
 function abrirMovs(id){
   const a=ATIVOS.find(x=>x.id===id); if(!a) return;
@@ -964,7 +966,9 @@ async function pedeExcluirMov(id){
   const marca=(m.memo||'').match(/cx:(\d+)/);
   let achados=[], exato=!!marca, erro=null;
   try{
-    if(marca){
+    if(m.tipo==='reclassificacao'){
+      // reclassificacao nunca lanca caixa: nada a procurar
+    }else if(marca){
       achados=await sbGet('transactions','select=id,date,payee,amount,type,account&group_id=eq.'+marca[1]);
     }else if(m.conta_id){
       achados=await sbGet('transactions',
@@ -995,8 +999,10 @@ async function pedeExcluirMov(id){
           +'<span style="flex:1">'+esc(t.payee||'—')+' <span class="at-sub">· '+fmtDate(t.date)+'</span></span>'
           +'<span style="color:'+(t.type==='income'?'var(--green)':'var(--red)')+'">'
           +(t.type==='income'?'+':'−')+' R$ '+fmt(t.amount)+'</span></label>').join('')
-      : '<div class="at-sub" style="margin:8px 0">Nenhum lançamento de caixa encontrado'
-        +(m.conta_id?'':' (este registro não tinha conta)')+'.</div>')
+      : '<div class="at-sub" style="margin:8px 0">'+(m.tipo==='reclassificacao'
+          ? 'Reclassificação não gera lançamento de caixa. O ativo continua baixado: para trazê-lo de volta, '
+            +'corrija pelo ✎ ou registre de novo.'
+          : 'Nenhum lançamento de caixa encontrado'+(m.conta_id?'':' (este registro não tinha conta)')+'.')+'</div>')
     +posAviso
     +'<div style="display:flex;gap:8px;margin-top:14px">'
       +'<button onclick="excluirMovConfirma()" style="flex:1;background:var(--red);color:#fff;border:none;border-radius:9px;padding:10px;cursor:pointer;font-size:13px">Excluir</button>'
@@ -1214,6 +1220,7 @@ function abrirResgate(id){
   document.getElementById('rgValor').value=(+_rgAtivo.valor_atual).toFixed(2);
   document.getElementById('rgIR').value='';
   document.getElementById('rgTipo').value='total';
+  ajustaFormResg();
   prepForm().then(()=>{
     const sc=document.getElementById('rgConta');
     sc.innerHTML='<option value="">(não lançar no caixa)</option>'+
@@ -1223,21 +1230,46 @@ function abrirResgate(id){
   document.getElementById('resgModal').style.display='flex';
 }
 function fecharResgate(){ document.getElementById('resgModal').style.display='none'; _rgAtivo=null; }
+// Reclassificacao (17/dez/26): tira o ativo do modulo sem que o dinheiro
+// saia de lugar nenhum — ex.: a poupanca que passa a ser acompanhada como
+// conta. Baixa o ativo igual ao resgate total, grava o ganho acumulado no
+// movimento (historico de rentabilidade ate ali) e NUNCA lanca caixa,
+// mesmo com conta escolhida: a conta so fica anotada no movimento.
+function ajustaFormResg(){
+  const rc=document.getElementById('rgTipo').value==='reclass';
+  document.getElementById('rgValorLbl').textContent= rc?'Saldo reclassificado R$':'Valor bruto recebido R$';
+  document.getElementById('rgIRWrap').style.visibility= rc?'hidden':'';
+  document.getElementById('rgContaLbl').textContent= rc?'Conta que passa a acompanhar o saldo (só registro, sem lançamento)':'Dinheiro entrou em';
+  document.getElementById('rgValor').readOnly=rc;
+  document.getElementById('rgBtn').textContent= rc?'✓ Registrar reclassificação':'✓ Registrar resgate';
+  if(rc) document.getElementById('rgIR').value='';
+}
 function onTipoResg(){
-  if(document.getElementById('rgTipo').value==='total' && _rgAtivo)
+  const t=document.getElementById('rgTipo').value;
+  if((t==='total'||t==='reclass') && _rgAtivo)
     document.getElementById('rgValor').value=(+_rgAtivo.valor_atual).toFixed(2);
+  ajustaFormResg();
   calcResg();
 }
 function calcResg(){
   if(!_rgAtivo) return;
   const bruto=parseFloat(document.getElementById('rgValor').value)||0;
-  const ir=parseFloat(document.getElementById('rgIR').value)||0;
-  const total=document.getElementById('rgTipo').value==='total';
+  const reclass=document.getElementById('rgTipo').value==='reclass';
+  const ir=reclass?0:(parseFloat(document.getElementById('rgIR').value)||0);
+  const total=reclass||document.getElementById('rgTipo').value==='total';
   const posic=+_rgAtivo.valor_atual||0, custo=+_rgAtivo.custo_total||0;
   const prop = total?1:(posic? Math.min(1,bruto/posic):0);
   const custoBaixado=+(custo*prop).toFixed(2);
   const ganho=+(bruto-custoBaixado).toFixed(2);
   const liquido=+(bruto-ir).toFixed(2);
+  if(reclass){
+    document.getElementById('rgResumo').innerHTML=
+       'Custo baixado: <b>R$ '+fmt(custoBaixado)+'</b><br>'
+      +'Ganho acumulado até aqui: <b style="color:'+(ganho>=0?'var(--green)':'var(--red)')+'">'+(ganho>=0?'+':'−')+' R$ '+fmt(Math.abs(ganho))+'</b> <span class="at-sub">— fica no histórico do ativo</span><br>'
+      +'<b>Nenhum lançamento de caixa.</b> O saldo de R$ '+fmt(bruto)+' sai daqui e passa a ser acompanhado na conta.'
+      +'<br><span style="color:var(--yellow)">O ativo será baixado da carteira.</span>';
+    return;
+  }
   document.getElementById('rgResumo').innerHTML=
      'Custo baixado: <b>R$ '+fmt(custoBaixado)+'</b><br>'
     +'Ganho na operação: <b style="color:'+(ganho>=0?'var(--green)':'var(--red)')+'">'+(ganho>=0?'+':'−')+' R$ '+fmt(Math.abs(ganho))+'</b>'+(ir?' · IR/IOF R$ '+fmt(ir):'')+'<br>'
@@ -1251,10 +1283,12 @@ async function salvarResgate(){
   const a=_rgAtivo;
   const data=document.getElementById('rgData').value;
   const bruto=parseFloat(document.getElementById('rgValor').value)||0;
-  const ir=parseFloat(document.getElementById('rgIR').value)||0;
-  const total=document.getElementById('rgTipo').value==='total';
+  const reclass=document.getElementById('rgTipo').value==='reclass';
+  const ir=reclass?0:(parseFloat(document.getElementById('rgIR').value)||0);
+  const total=reclass||document.getElementById('rgTipo').value==='total';
   const conta=document.getElementById('rgConta').value;
   if(!data||!bruto){ toast('⚠ Informe data e valor','#fbbf24','#0d0f14'); return; }
+  if(reclass) return salvarReclass(a,data,conta);
   const posic=+a.valor_atual||0, custo=+a.custo_total||0;
   const prop= total?1:(posic?Math.min(1,bruto/posic):0);
   const custoBaixado=+(custo*prop).toFixed(2);
@@ -1297,6 +1331,28 @@ async function salvarResgate(){
       }
     }
     toast('✓ Resgate registrado · ganho R$ '+fmt(ganho),'var(--green)','#0d0f14');
+    fecharResgate();
+    await carregar();
+  }catch(e){ toast('✕ Erro: '+e.message,'var(--red)','white'); }
+}
+
+async function salvarReclass(a,data,conta){
+  const valor=+(+a.valor_atual||0).toFixed(2), custo=+(+a.custo_total||0).toFixed(2);
+  const ganho=+(valor-custo).toFixed(2);
+  const nomeConta=((CONTAS.find(c=>String(c.id)===String(conta))||{}).nome)||'';
+  try{
+    // o MOVIMENTO primeiro: se a baixa falhar depois, o historico ja diz o
+    // que se tentou fazer, e o ativo continua visivel na carteira
+    const r1=await fetch(SB+'/rest/v1/movimentos',{method:'POST',headers:SBH,body:JSON.stringify({
+      ativo_id:a.id,data:data,tipo:'reclassificacao',
+      valor:valor,custo_baixado:custo,ganho:ganho,conta_id:conta||null,
+      memo:'Reclassificado para conta'+(nomeConta?' ('+nomeConta+')':'')+' — sem movimentação de caixa'})});
+    if(!r1.ok) throw new Error('movimento (HTTP '+r1.status+')');
+    const r2=await fetch(SB+'/rest/v1/ativos?id=eq.'+a.id,{method:'PATCH',headers:SBH,
+      body:JSON.stringify({resgatado:true,data_resgate:data,ativo:false,valor_atual:0,quantidade:0})});
+    if(!r2.ok) throw new Error('baixa do ativo (HTTP '+r2.status+')');
+    // de proposito, nenhum POST em transactions
+    toast('✓ Reclassificado · sem lançamento de caixa','var(--green)','#0d0f14');
     fecharResgate();
     await carregar();
   }catch(e){ toast('✕ Erro: '+e.message,'var(--red)','white'); }

@@ -2,6 +2,29 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-17 — Duet: tipo "Reclassificação" em Investimentos; AVISO da migração da poupança do Santander (ativo vira conta)
+
+Pedido do Roberto em 17/12 (especificação do Claude do chat). Fora dos três gatilhos (não toca IR, ano declarado nem segurança), mas mexe em patrimônio: por isso o aviso abaixo vem **antes** de executar a migração.
+
+**Feito**
+- `investimentos.html` v2026.12.17-a: no modal de resgate (↩), terceiro tipo "Reclassificação para conta (sem caixa)". Baixa o ativo como o resgate total (`resgatado`, `ativo=false`, `valor_atual` e `quantidade` zerados, `data_resgate`) e grava em `movimentos` o tipo `reclassificacao`, com valor = posição, `custo_baixado` = custo, `ganho` acumulado (histórico de rentabilidade até ali), `conta_id` só como registro e memo "Reclassificado para conta (<conta>) — sem movimentação de caixa", sem marca `cx:`. **Nunca grava em `transactions`, mesmo com conta escolhida** (`salvarReclass`). No formulário, o valor fica travado na posição e o IR some e é zerado. O movimento é gravado antes da baixa e cada resposta é conferida.
+- Histórico (☰): rótulo "Reclassificação para conta"; na exclusão não procura lançamento de caixa e avisa que o ativo continua baixado (a posição não é revertida, como já era no resgate).
+- Banco: nenhuma mudança. `movimentos`, `ativos` e `contas` não têm restrição de valores nas colunas de tipo (conferido no catálogo em 17/12), então `reclassificacao` grava sem mexer no banco.
+- Testes (jsdom, nada gravado): 18 conferências. Opções do select; valor travado na posição; botão e rótulos mudam; reclassificação com conta escolhida e IR digitado não gera nenhum lançamento de caixa; movimento com tipo, valor, custo, ganho, conta e memo certos; baixa igual à do resgate total; movimento antes da baixa; total da carteira cai exatamente o valor da posição; histórico e exclusão; resgate total depois disso continua lançando entrada e IR como antes.
+
+**AVISO — migração da poupança do Santander, a executar em 17/12 (todos os passos na mesma data)**
+- (a) Conta nova "Poupança Santander", tipo **investimento** (não corrente), data de partida 17/12, saldo de partida = saldo da poupança no último aniversário. Tipo investimento deixa a conta fora do total operacional, da projeção e do piso do Fluxo de Caixa, no bloco à parte junto do caixa da corretora.
+- (b) O ativo da poupança é baixado em Investimentos pela Reclassificação, mesma data, sem lançamento de caixa.
+- (c) Conferência: o total de Investimentos cai exatamente o que a conta nova passa a mostrar; nada muda no total operacional nem no piso.
+- Por que hoje: o aniversário da poupança acabou de passar; depois do próximo, o corte cai no meio de um período de rendimento.
+- Para desfazer: a conta nova não terá lançamentos (pode ser desativada ou apagada); o ativo volta com `ativo=true` e a posição restaurada pelo ✎, e o movimento de reclassificação sai pelo ☰.
+- Open Finance, fase 2 (ramo `open-finance`, não publicado; `of_contas` ainda não existe no banco): pareamento decidido pelo Roberto. A poupança com saldo aponta para a conta nova; a poupança zerada e sem movimento fica marcada como **conta inativa conhecida**, para não disparar o alarme de leitura vazia todo dia. O desenho atual não tem essa marca: `of_contas` precisa de uma (ex.: `inativa_conhecida boolean`) e a contagem de `zeradas` em `of_leituras` deve ignorar a conta marcada. Finais das duas poupanças: os do documento da sondagem de 16/12, fora deste repositório.
+
+**Para o Claude (chat) revisar** (camada 2): `ajustaFormResg`, `onTipoResg`, `calcResg`, `salvarResgate` (desvio no início) e `salvarReclass`, mais `rotuloMov` e `pedeExcluirMov`. Não mexi em aplicação, cupom, atualização de preços nem na lista de ativos.
+
+**Aberto**
+- O valor da poupança no módulo é de antes do último aniversário (último registro em meados de novembro); o saldo de partida da conta nova espera o Roberto informar o saldo do aniversário.
+
 ## 2026-12-17 — Duet: Open Finance, FASE 1 (sondagem) CONCLUÍDA — AGUARDA O CLAUDE (CHAT) FECHAR A FASE 2
 
 **Para o Claude (chat): ação pendente sua.** A sondagem que você pediu em 16/12 rodou (15/12, ~23h50 em SP). O resultado completo, só estrutura, está no documento do projeto `claude/open-finance-sondagem-16-dez.md` (salvo pelo Roberto em 16/12). Falta você fechar a especificação da fase 2 com ele. O ramo `open-finance` é anterior à sondagem e fica parado até lá. Nada foi para o main nem para o Supabase além dos segredos abaixo.
