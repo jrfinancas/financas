@@ -2,6 +2,17 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-17 (tarde) — Duet: Fluxo de Caixa respeita a data final ("Até") das recorrentes
+
+Pedido do Roberto em 17/12, depois da conferência do piso de caixa. Fora dos três gatilhos (não toca IR, ano declarado nem segurança). Especificação do Claude do chat em `claude/revisao-17-dez.md`, item 4.
+
+**Feito**
+- `fluxo.html` v2026.12.17-a: dentro do laço de recorrentes de `loadFluxo`, `if(r.end_date && d>r.end_date) break;` logo depois do `while(d<=endDate){` e antes do `if(d>=TODAY)`. A ocorrência na própria data final conta; depois dela, para. O atalho de cima (`end_date < TODAY`) continua. Vale também para recorrente lançada no cartão, que vira fatura a partir desta mesma lista.
+- Testes (Node, laço extraído do arquivo, nada gravado): mensal de 10/01/2027 com fim 28/02/2027 → 2 ocorrências; com fim 10/02/2027 → 2 (a data final conta); sem fim → 13 (igual a antes); fim antes da primeira ocorrência → 0; Única com fim depois → 1; semanal com fim em 15 dias → 3; trimestral de 31/01 com fim 31/07 → 31/01, 30/04, 31/07; mensal de 31/01 sem fim → 31/01, 28/02, 31/03 (controle do dia 31). Versão anterior falhava os dois primeiros casos (13 em vez de 2).
+- Efeito hoje: o Roberto conferiu que nenhuma recorrente dele tem data final, então o menor saldo atual não muda. É pré-requisito do cenário de desligamento.
+
+**Para o Claude (chat) revisar** (camada 2): só a linha acima em `loadFluxo`. Não mexi em `serieDiaria`, `acharPiso`, `trechosNegativos`, `pontosSemanais`, faturas nem financiamento.
+
 ## 2026-12-17 — Duet: tipo "Reclassificação" em Investimentos; AVISO da migração da poupança do Santander (ativo vira conta)
 
 Pedido do Roberto em 17/12 (especificação do Claude do chat). Fora dos três gatilhos (não toca IR, ano declarado nem segurança), mas mexe em patrimônio: por isso o aviso abaixo vem **antes** de executar a migração.

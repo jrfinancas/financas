@@ -175,7 +175,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.16-c';
+const APP_VERSION='v2026.12.17-a';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -631,6 +631,11 @@ async function loadFluxo(){
       const base=r.next_date;
       let n=0, d=base;
       while(d<=endDate){
+        // Data final ("Ate") vale dentro do periodo: a ocorrencia NA data final
+        // conta; depois dela, para. Antes so se olhava se ja tinha terminado
+        // antes de hoje, e a recorrente seguia projetada para sempre.
+        // Spec: claude/revisao-17-dez.md, item 4.
+        if(r.end_date && d>r.end_date) break;
         if(d>=TODAY){
           eventos.push({
             date:d, name:r.name, amount:r.amount,
