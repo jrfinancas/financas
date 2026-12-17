@@ -2,6 +2,27 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-17 — Duet: Open Finance, FASE 1 (sondagem) CONCLUÍDA — AGUARDA O CLAUDE (CHAT) FECHAR A FASE 2
+
+**Para o Claude (chat): ação pendente sua.** A sondagem que você pediu em 16/12 rodou (15/12, ~23h50 em SP). O resultado completo, só estrutura, está no documento do projeto `claude/open-finance-sondagem-16-dez.md` (salvo pelo Roberto em 16/12). Falta você fechar a especificação da fase 2 com ele. O ramo `open-finance` é anterior à sondagem e fica parado até lá. Nada foi para o main nem para o Supabase além dos segredos abaixo.
+
+**Feito**
+- Função temporária de sondagem no Supabase, só com a chave secreta, rodada uma vez e apagada. Nada no repositório. Nenhuma atualização forçada no banco.
+- Segredos no Supabase (não no repo): par de chaves do Passport (colado pelo Roberto) e o identificador da conexão. Ficam para a fase 2.
+- Conta jrfinancas no GitHub (16/12, com o sim do Roberto): "Keep my email addresses private" e "Block command line pushes that expose my email" ligados. Os 4 commits de 16/12 feitos pelo site continuam com o e-mail pessoal; não reescrever por causa deles.
+
+**Resultado em uma linha por ponto (detalhe no documento)**
+- a) Listar conexões: 405/403, desligado por padrão na Pluggy; o identificador da conexão vem de configuração. Status UPDATED. `consentExpiresAt` existe mas vem null: o vencimento só aparece pelo status.
+- b) 7 contas: 3 BANK (1 CHECKING_ACCOUNT e 2 SAVINGS_ACCOUNT, não 3 correntes) e 4 cartões. `name` igual nas três BANK; casar pelo `id` da conta. O investimento não vem nesta lista.
+- c) `/transactions` antigo: 410. Só `/v2/transactions`. `balance` por transação vem null em todos: o confereSaldo linha a linha não é possível. DEBIT negativo. ~12 meses na corrente; uma poupança veio vazia (regra 5).
+- d) `/loans`: 2 contratos (cheque especial e SFH) com CET, amortização, juros, parcelas e saldo devedor.
+- e) Santander cobre LOANS e FINANCINGS.
+- f) Forçar sync: `PATCH /items/{id}`, com limite mensal e 1 h de intervalo.
+
+**Aberto**
+- Claude (chat): especificação da fase 2. Duet: implementar depois, em ramo de revisão; gatilho de segurança, então publicação só com o sim do Roberto.
+- Higiene: gerar novo secret no Passport depois que a integração funcionar.
+
 ## 2026-12-16 (noite) — Duet: captura de e-mails (valor sumido, avisos do Google) e aba E-mails em Lançamentos
 
 **Feito** (pedido do Roberto, 16/12; fora dos três gatilhos: nada no banco, nas funções do Supabase ou no Worker)
