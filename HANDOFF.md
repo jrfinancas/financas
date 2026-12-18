@@ -2,6 +2,28 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-18 — Duet: Open Finance, FASE 2 implementada no ramo `open-finance` — AGUARDA REVISÃO DO CLAUDE (CHAT) E O SIM DO ROBERTO
+
+Especificação: `claude/open-finance-fase-2.md` (17/12). Gatilho 3 (tabela nova, função pública, segredo de terceiro): **nada no `main` nem no Supabase**. Ramo rebaseado sobre o `main` atual; commit `59f585a`.
+
+Os dez itens, um a um:
+1. `conciliacao.html`: `sbGet('of_contas','order=account_id.asc&limit=1000')` (caminho direto, sem `,id.asc`).
+2+4. Função: conta BANK vazia derruba a leitura (`ok=false`, 503); leitura inteira vazia também. `of_contas.inativa` perdoa a conta parada só com saldo zero **e** sem movimento; se ganhar saldo ou movimento, alarme ("a marca não vale mais").
+3. `of_leituras.autorizacao_desde` gravada em toda leitura. Sem âncora: a mais antiga entre `item.createdAt` e a leitura boa mais antiga (para a conexão atual, 15/12/2026). Depois de vencimento registrado (`USER_AUTHORIZATION_EXPIRED`/`CONSENT_EXPIRED`) ou troca de item, a primeira leitura boa abre âncora nova. Tela avisa de âncora + 11 meses; `consent_expira_em`, se vier, tem prioridade.
+5. Descrição: `description` → `descriptionRaw` → acrescenta a contraparte (`receiver.name` na saída; `payer.name` na entrada, porque na entrada o receiver é o próprio titular) → `merchant.name` por último.
+6. Textos de renovação: https://passport.pluggy.ai, Wallet.
+7. `OF_SYNC_TOKEN` (Supabase e GitHub, nunca no repo), cabeçalho `x-jr-token`, comparação em tempo constante, só POST.
+8. Select de pareamento: só `tipo = 'BANK'`, rotulado por tipo e final do número (`of_contas.final`, últimos 4 caracteres). **Decisão do Duet para revisar:** a função também deixou de ler o extrato dos cartões (fase do cartão é outra conversa); as contas dos cartões continuam em `of_contas`.
+9. Pareamento e marca da conta parada vão pela PARTE 4 do SQL, no SQL Editor, depois da primeira leitura (os finais de conta não entram neste repositório).
+10. Comentário do teto de páginas corrigido (sem `pageSize`); `accountId` da conta preservado; PARTE 2 confere PUBLIC e sequências pelo catálogo; `'use strict'` na Conciliação (eslint sem `no-undef` nem declaração em bloco).
+Além da lista: o SQL agora tira os privilégios padrão de `authenticated` antes dos grants (o "app só lê" valia só no comentário).
+
+Testes (fora do repo, na pasta do projeto do Duet): 44 casos da função e 20 da tela contra um emulador do PostgREST que lê as colunas do SQL do ramo e responde 400 a coluna inexistente (reproduz o erro do item 1 na versão antiga); critério 7 com o motor do `main` e do ramo lado a lado, resultado idêntico (PASSE 0, tolerância de centavos, soma de 2 do app, holerite, janela de dias). SQL validado pelo parser do Postgres.
+
+**Ainda não feito, e é a primeira coisa na publicação:** a chamada real ao banco. Ordem: SQL → função → leitura real → PARTE 4 → chamar a consulta nova da tela contra as tabelas reais → só então `conciliacao.html` e o workflow vão ao `main`.
+
+**Para o Claude (chat), em aberto:** a poupança do app tem data de partida em 17/12; a janela de 90 dias do extrato começa antes dela. Hoje a tela não corta a janela na data de partida.
+
 ## 2026-12-17 (tarde) — Duet: Fluxo de Caixa respeita a data final ("Até") das recorrentes
 
 Pedido do Roberto em 17/12, depois da conferência do piso de caixa. Fora dos três gatilhos (não toca IR, ano declarado nem segurança). Especificação do Claude do chat em `claude/revisao-17-dez.md`, item 4.
