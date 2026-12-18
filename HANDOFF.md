@@ -2,6 +2,17 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-18 (noite) — Duet: Holerite manda o VA/VR para Despesas do Trabalho (lancamentos.html v2026.12.18-a)
+
+**Feito**
+- Holerite real da 2ª parcela do 13º conferido por simulação antes de gravar: todas as linhas caíram no lugar certo e o painel de IR fechou com o documento. O Roberto gravou sem aviso. Não há previdência privada no 13º dele, então o bug 3 do `claude/13o-no-painel-de-ir.md` segue latente (baixa prioridade).
+- Descontos que caíam em Outros Descontos nos holerites de jun–nov/2026: são dois por mês, contribuição assistencial e a parte do empregado no VA/VR. Nenhum é dedutível. A pedido do Roberto, a contribuição assistencial fica em Taxas e o VA/VR vai para `despesas-trabalho` / `nao_reembolsaveis`.
+- Dados: 6 lançamentos de VA/VR de 2026 (um por mês) mudados de `outras-despesas/taxas` para `despesas-trabalho/nao_reembolsaveis` pelo SQL Editor, com o ok dele. `is_deductible` segue falso. Ano não declarado e sem efeito no IR (as duas subcategorias não deduzem), por isso sem gatilho. Estado anterior guardado fora do repo para desfazer.
+- Tela de Holerite: novo rótulo de desconto "Vale-Alimentação/Refeição" (lista de rótulos, categoria `despesas-trabalho`, subcategoria `nao_reembolsaveis`) e regra de leitura que reconhece vale-alimentação, vale-refeição, VA, VR e as bandeiras comuns. "Contribuição Assistencial" e "Pensão Alimentícia" continuam em Outros Descontos (testado).
+
+**Aberto**
+- `addMonths` sem uso em financiamentos.html e investimentos.html: remover quando mexer nesses arquivos.
+
 ## 2026-12-18 (noite) — Duet: Open Finance, FASE A — leitura por conexão (XP na Conciliação)
 
 Especificação: `claude/open-finance-fases-A-a-D.md`, fase A (sem portão). Função v2026.12.18-c e Conciliação v2026.12.18-c.

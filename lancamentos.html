@@ -948,7 +948,7 @@ document.addEventListener('focusout',function(e){
 // ============================================================
 const SB  = 'https://tggtktjblunlbsjbhlls.supabase.co';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRnZ3RrdGpibHVubGJzamJobGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyODM0MTksImV4cCI6MjA5MTg1OTQxOX0.POdSpd63K5WfCoLWn0LwqSm5SFRTOSEukLGRExCrP_o';
-const APP_VERSION = 'v2026.12.16-c';  // atualizar a cada publicação
+const APP_VERSION = 'v2026.12.18-a';  // atualizar a cada publicação
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 const PROXY = SB + '/functions/v1/analyze-receipt';
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
@@ -1490,14 +1490,14 @@ const CARDMAP = {
 };
 const ALABEL = {'santander-unique-visa':'Santander Unique Visa','santander-unique-master':'Santander Unique Master','santander-cc':'Santander CC','porto-visa':'Porto Visa Infinite','xp':'XP','daycoval':'Daycoval','wise':'Wise'};
 const INCOPTS = ['Salário Bruto','13° Salário','Bônus','Férias','Outras Entradas'];
-const DEDOPTS = ['IR Retido na Fonte','INSS','IRRF 13°','INSS 13°','Adiantamento Salarial','Adiantamento 13°','Plano de Saúde','Vale Transporte','Previdência Privada','Outros Descontos'];
+const DEDOPTS = ['IR Retido na Fonte','INSS','IRRF 13°','INSS 13°','Adiantamento Salarial','Adiantamento 13°','Plano de Saúde','Vale Transporte','Vale-Alimentação/Refeição','Previdência Privada','Outros Descontos'];
 // Adiantamento NÃO é desconto de verdade: é parte do bruto que já caiu na
 // conta antes (dia 15, ou a 1ª parcela do 13º em novembro) e já foi lançada
 // como receita. Gravar como despesa contava o mesmo dinheiro duas vezes —
 // foi o que aconteceu no holerite de out/26 (13/dez/2026). Agora ele abate a
 // linha de receita correspondente e não vira lançamento.
 const PS_ADIANT = {'Adiantamento Salarial':'Salário Bruto','Adiantamento 13°':'13° Salário'};
-const DEDMAP  = {'IR Retido na Fonte':'impostos','INSS':'impostos','IRRF 13°':'impostos','INSS 13°':'impostos','Plano de Saúde':'saude','Vale Transporte':'contas','Previdência Privada':'seguros','Outros Descontos':'outras-despesas'};
+const DEDMAP  = {'IR Retido na Fonte':'impostos','INSS':'impostos','IRRF 13°':'impostos','INSS 13°':'impostos','Plano de Saúde':'saude','Vale Transporte':'contas','Vale-Alimentação/Refeição':'despesas-trabalho','Previdência Privada':'seguros','Outros Descontos':'outras-despesas'};
 const INCMAP  = {'Salário Bruto':'salario','13° Salário':'salario','Bônus':'bonus','Férias':'salario','Outras Entradas':'outras-entradas'};
 // Rótulo do holerite -> subcategoria oficial (mesmas chaves das outras abas)
 // Antes trocava acento por underline: 'Médicos' virava 'm_dicos'.
@@ -1518,6 +1518,8 @@ const SUBKEY = {
   // entram na dedução nem no IRRF do ajuste anual. Subcategorias próprias.
   'IRRF 13°':'ir_13', 'INSS 13°':'inss_13',
   'Plano de Saúde':'plano_saude', 'Vale Transporte':'transporte',
+  // Parte do empregado no VA/VR: despesa do trabalho, não reembolsável (pedido do Roberto, 18/12).
+  'Vale-Alimentação/Refeição':'nao_reembolsaveis',
   'Previdência Privada':'previdencia_privada', 'Outros Descontos':'taxas'
 };
 
@@ -1627,6 +1629,7 @@ const PSMATCH = {
         [/irrf|i\.r\.r\.f|imposto de renda|\bir\b/i,'IR Retido na Fonte'],[/inss|previd[e\u00ea]ncia social/i,'INSS'],
         [/sa[u\u00fa]de|unimed|amil|bradesco sa|plano m|odonto|dental|assist[e\u00ea]ncia m/i,'Plano de Sa\u00fade'],
         [/vale.?transp|vt\b|transporte/i,'Vale Transporte'],
+        [/vale.?(alimenta|refei)|\b(va|vr)\b|alimenta[c\u00e7][a\u00e3]o|refei[c\u00e7][a\u00e3]o|ticket|alelo|sodexo|pluxee/i,'Vale-Alimenta\u00e7\u00e3o/Refei\u00e7\u00e3o'],
         [/previd[e\u00ea]ncia privada|pgbl|vgbl|fundo de pens/i,'Previd\u00eancia Privada']]
 };
 function psLabel(tipo, raw){
