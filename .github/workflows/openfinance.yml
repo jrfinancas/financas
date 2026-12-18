@@ -6,11 +6,20 @@
 # nova chamada cairia na trava de 1 hora.
 # OF_SYNC_TOKEN: segredo do repositório (Settings → Secrets → Actions), o mesmo
 # valor do segredo de mesmo nome no Supabase. Nunca escrito aqui.
+# Sondagem (só disparo manual): a função escreve a forma dos dados no log dela
+# no Supabase, sem valores; nada é gravado e a resposta aqui é só "registrada".
 name: openfinance
 on:
   schedule:
     - cron: "30 11 * * *"
   workflow_dispatch:
+    inputs:
+      sonda:
+        description: "Só sondagem da forma dos dados (cartoes ou investimentos); vazio = leitura normal"
+        required: false
+        default: ""
+        type: choice
+        options: ["", "cartoes", "investimentos"]
 jobs:
   ler:
     runs-on: ubuntu-latest
@@ -18,6 +27,12 @@ jobs:
       - name: Ler o extrato do banco
         env:
           OF_SYNC_TOKEN: ${{ secrets.OF_SYNC_TOKEN }}
+          SONDA: ${{ inputs.sonda }}
         run: |
           test -n "$OF_SYNC_TOKEN" || { echo "falta o segredo OF_SYNC_TOKEN no repositório"; exit 1; }
-          curl -fsS -X POST -H "x-jr-token: $OF_SYNC_TOKEN" https://tggtktjblunlbsjbhlls.supabase.co/functions/v1/sync-openfinance
+          URL=https://tggtktjblunlbsjbhlls.supabase.co/functions/v1/sync-openfinance
+          case "$SONDA" in
+            "") curl -fsS -X POST -H "x-jr-token: $OF_SYNC_TOKEN" "$URL" ;;
+            cartoes|investimentos) curl -fsS -X POST -H "x-jr-token: $OF_SYNC_TOKEN" -H "Content-Type: application/json" --data "{\"sonda\":\"$SONDA\"}" "$URL" ;;
+            *) echo "sondagem desconhecida"; exit 1 ;;
+          esac

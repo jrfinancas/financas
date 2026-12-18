@@ -17,6 +17,13 @@ Especificação: `claude/open-finance-fases-A-a-D.md`, fase A (sem portão). Fun
 - Decisão do Duet: não tratei como gatilho 3. A função continua com a mesma porta (só POST, `x-jr-token`, Verify JWT desligado), nenhuma tabela, grant ou política mudou, nenhum segredo novo de credencial; a lista de conexões entra no valor de configuração que já existe.
 - Pareamento das contas da XP: pela tela (select) ou pelo SQL Editor depois da primeira leitura, pelo final do número (fora do repo).
 
+**Publicação (18/12, fim da tarde)**
+- Função v2026.12.18-c publicada pelo editor do painel a partir do texto do repositório (SHA-256 conferido); Verify JWT segue desligado. A lista das três conexões entrou no valor de `PLUGGY_ITEM_ID` (substituído; o digest do valor antigo foi conferido antes como o da conexão do Santander em uso, então a volta é trocar o valor de novo).
+- Primeira leitura real com as três: Santander ok (âncora mantida em 15/12); **as duas conexões da XP existem e responderam** (os identificadores do documento valem para a XP). Cada conexão da XP trouxe duas contas correntes com o mesmo final: uma com saldo e movimento, outra zerada e sem movimento nenhum no período. A regra 5 parou as duas (503), como devia.
+- No SQL Editor: as duas contas zeradas e sem movimento marcadas como paradas (mesma regra da poupança parada do Santander: se ganharem saldo ou movimento, alarme); as duas com movimento pareadas com as contas de investimento da XP no app, pelo final do número. Nenhuma conta do app mudou de tipo.
+- As linhas de falha dessa primeira leitura ficam no registro (não apaguei). A trava de uma hora segura a próxima leitura; a segunda leitura confirma o verde.
+- Função v2026.12.18-d: modo de sondagem (fases B e C) só com o token e só quando o corpo pede `{"sonda":"cartoes"|"investimentos"}`; lê a forma dos dados (nomes de campo, tipos, contagens, nada de valor, descrição, número ou identificador), escreve no log da função no Supabase e responde só "registrada"; não grava nada e não passa pela trava. Workflow ganhou a entrada `sonda` (só no disparo manual). 18 casos de teste, inclusive "nenhum valor ou identificador no log".
+
 **Aberto**
 - Fase B: sondagem da estrutura dos cartões (cinco perguntas), sem valores.
 - Fase C: depois da fase A estável.

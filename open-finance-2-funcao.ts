@@ -1,5 +1,5 @@
 // ============================================================
-// Finanças JR · Edge Function `sync-openfinance` · v2026.12.18-c
+// Finanças JR · Edge Function `sync-openfinance` · v2026.12.18-d
 //
 // Lê o extrato do banco na Pluggy (Pluggy Passport) e grava na área de
 // espera `of_staging`. Nada vai para `transactions`: quem casa e quem lança
@@ -32,7 +32,7 @@
 // Usa Deno.serve nativo: import de deno.land/std quebra o boot.
 // ============================================================
 
-export const VERSAO = 'v2026.12.18-c';
+export const VERSAO = 'v2026.12.18-d';
 export const PLUGGY = 'https://api.pluggy.ai';
 export const RENOVAR = 'renove em https://passport.pluggy.ai, na Wallet, na conexão deste banco';
 const VENCIDA = ['USER_AUTHORIZATION_EXPIRED', 'CONSENT_EXPIRED'];
@@ -244,6 +244,13 @@ export async function trata(req, env = (k) => Deno.env.get(k), chamaPluggy = plu
   if (!TOKEN) return resposta(503, { ok: false, motivo: 'falta o segredo OF_SYNC_TOKEN no Supabase' });
   if (!mesmoToken(req.headers.get('x-jr-token') || '', TOKEN)) return resposta(401, { ok: false });
 
+  // Sondagem (fases B e C, 18/12): só com o token e só quando o corpo pede.
+  // Lê a FORMA dos dados (nomes de campo, tipos, contagens) e escreve no log
+  // da função; a resposta não traz nada além de "registrada". Não grava nada.
+  let corpo = null;
+  try { const t = await req.text(); corpo = t ? JSON.parse(t) : null; } catch { corpo = null; }
+  if (corpo && corpo.sonda !== undefined) return sonda(corpo.sonda, env, chamaPluggy);
+
   const SB = env('SUPABASE_URL');
   const SR = env('SUPABASE_SERVICE_ROLE_KEY');
   const CID = env('PLUGGY_CLIENT_ID');
@@ -404,6 +411,117 @@ export async function leItem(ITEM, { apiKey, erroAuth, sb, registra, chamaPluggy
     try { await reg({ ok: false, item_status: item && item.status || null, motivo }); } catch (_) { /* nada */ }
     return { ok: false };
   }
+}
+
+
+// ------------------------------------------------------------------ sondagem
+// Só estrutura: nada de valor, descrição, número de conta ou identificador sai
+// daqui. Contagens e nomes de campo apenas.
+export function forma(v, prof = 0) {
+  if (v === null || v === undefined) return 'null';
+  if (Array.isArray(v)) return v.length ? ['array', forma(v[0], prof + 1)] : 'array vazio';
+  if (typeof v === 'object') {
+    if (prof >= 2) return 'objeto';
+    const o = {};
+    for (const k of Object.keys(v).sort()) o[k] = forma(v[k], prof + 1);
+    return o;
+  }
+  return typeof v;
+}
+function uniaoFormas(lista) {
+  const u = {};
+  for (const x of lista) {
+    if (!x || typeof x !== 'object') continue;
+    for (const k of Object.keys(x)) {
+      const f = JSON.stringify(forma(x[k], 1));
+      (u[k] = u[k] || {})[f] = (u[k][f] || 0) + 1;
+    }
+  }
+  return u;
+}
+const conta1 = (o, k) => { o[k] = (o[k] || 0) + 1; };
+const dia = (x) => (typeof x === 'string' ? x.slice(0, 10) : null);
+const meses = (a, b) => { const [ya, ma] = a.split('-').map(Number), [yb, mb] = b.split('-').map(Number); return (ya - yb) * 12 + (ma - mb); };
+
+export function estatCartao(txs) {
+  const e = { transacoes: txs.length, por_type: {}, por_status: {}, com_metadata: 0, com_billId: 0,
+    campos: uniaoFormas(txs), campos_metadata: uniaoFormas(txs.map(t => t.creditCardMetadata).filter(Boolean)),
+    parceladas: 0, parc_data_igual_compra: 0, parc_data_diferente: 0, parc_sem_compra: 0,
+    avista_data_igual_compra: 0, avista_data_diferente: 0, avista_sem_compra: 0,
+    parc_meses_menos_parcela: {}, grupos_tamanho: {}, grupos_tamanho_igual_total: 0, grupos_parcelas_distintas: 0 };
+  const grupos = new Map();
+  for (const t of txs) {
+    conta1(e.por_type, String(t.type)); conta1(e.por_status, String(t.status));
+    const m = t.creditCardMetadata || null;
+    if (m) e.com_metadata++;
+    if (m && m.billId) e.com_billId++;
+    const d = dia(t.date), c = dia(m && m.purchaseDate);
+    const tot = Number(m && m.totalInstallments) || 0, num = Number(m && m.installmentNumber) || 0;
+    if (tot > 1) {
+      e.parceladas++;
+      if (!c) e.parc_sem_compra++; else if (c === d) e.parc_data_igual_compra++; else e.parc_data_diferente++;
+      if (c && d && num) conta1(e.parc_meses_menos_parcela, String(meses(d, c) - (num - 1)));
+      const k = [c, tot, Math.round(Math.abs(Number(t.amount) || 0) * 100), String(t.description || '').trim().toLowerCase()].join('|');
+      if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(num);
+    } else {
+      if (!c) e.avista_sem_compra++; else if (c === d) e.avista_data_igual_compra++; else e.avista_data_diferente++;
+    }
+  }
+  for (const [k, nums] of grupos) {
+    conta1(e.grupos_tamanho, String(nums.length));
+    if (nums.length === Number(k.split('|')[1])) e.grupos_tamanho_igual_total++;
+    if (new Set(nums).size === nums.length) e.grupos_parcelas_distintas++;
+  }
+  e.grupos = grupos.size;
+  return e;
+}
+
+async function sonda(tipo, env, chamaPluggy) {
+  if (tipo !== 'cartoes' && tipo !== 'investimentos') return resposta(400, { ok: false, motivo: 'sondagem desconhecida' });
+  const ITENS = listaItens(env);
+  const out = { versao: VERSAO, tipo, conexoes: [] };
+  try {
+    const auth = await chamaPluggy('/auth', null, { method: 'POST', body: JSON.stringify({ clientId: env('PLUGGY_CLIENT_ID'), clientSecret: env('PLUGGY_CLIENT_SECRET') }) });
+    const apiKey = auth && auth.apiKey;
+    if (!apiKey) throw new Error('sem chave de acesso');
+    const desde = new Date(Date.now() - 365 * 86400000).toISOString().slice(0, 10);
+    for (let i = 0; i < ITENS.length; i++) {
+      const cx = { conexao: i + 1 };
+      out.conexoes.push(cx);
+      try {
+        const contas = ((await chamaPluggy('/accounts?itemId=' + encodeURIComponent(ITENS[i]), apiKey)) || {}).results || [];
+        cx.contas_por_tipo = {};
+        for (const a of contas) conta1(cx.contas_por_tipo, a.type + '/' + a.subtype);
+        if (tipo === 'cartoes') {
+          cx.cartoes = [];
+          for (const a of contas.filter(a => a.type === 'CREDIT')) {
+            const c = { subtipo: a.subtype, campos_conta: forma(a) };
+            try { c.extrato = estatCartao(await lerTransacoes(apiKey, a.id, desde, chamaPluggy)); }
+            catch (e) { c.extrato_erro = String(e && e.message || e).slice(0, 120); }
+            try {
+              const b = await chamaPluggy('/bills?accountId=' + encodeURIComponent(a.id), apiKey);
+              const bs = (b && b.results) || [];
+              c.faturas = { quantidade: bs.length, campos: uniaoFormas(bs), tem_next: !!(b && b.next), total_paginas: b && b.totalPages };
+            } catch (e) { c.faturas_erro = String(e && e.message || e).slice(0, 120); }
+            cx.cartoes.push(c);
+          }
+        } else {
+          const inv = ((await chamaPluggy('/investments?itemId=' + encodeURIComponent(ITENS[i]) + '&pageSize=500', apiKey)) || {}).results || [];
+          cx.investimentos = { quantidade: inv.length, por_tipo: {}, campos: uniaoFormas(inv) };
+          for (const x of inv) conta1(cx.investimentos.por_tipo, x.type + '/' + x.subtype);
+          const amostra = [];
+          for (const x of inv.slice(0, 5)) {
+            try { const r = await chamaPluggy('/investments/' + encodeURIComponent(x.id) + '/transactions?pageSize=500', apiKey); amostra.push(...((r && r.results) || [])); }
+            catch (e) { cx.movimentos_erro = String(e && e.message || e).slice(0, 120); }
+          }
+          const porTipo = {}; for (const m of amostra) conta1(porTipo, m.type + '/' + (m.movementType || '-'));
+          cx.movimentos = { amostra_de: Math.min(5, inv.length), quantidade: amostra.length, por_tipo: porTipo, campos: uniaoFormas(amostra) };
+        }
+      } catch (e) { cx.erro = String(e && e.message || e).slice(0, 120); }
+    }
+  } catch (e) { out.erro = String(e && e.message || e).slice(0, 120); }
+  console.log('SONDA ' + JSON.stringify(out));
+  return resposta(200, { ok: true, sonda: tipo, registrada: true, versao: VERSAO });
 }
 
 if (typeof Deno !== 'undefined' && typeof Deno.serve === 'function') Deno.serve((req) => trata(req));
