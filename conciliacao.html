@@ -127,6 +127,12 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
       </div>
     </div>
     <div class="nota" id="arqInfo" style="margin-top:10px"></div>
+    <!-- Open Finance (Pluggy Passport): mais uma fonte das mesmas linhas do CSV.
+         Le so a area de espera of_staging; o navegador nunca fala com a Pluggy. -->
+    <div style="margin-top:10px">
+      <button class="bclear" id="btnOF" onclick="carregarDoBanco()">⇩ Carregar do banco (Open Finance)</button>
+    </div>
+    <div class="nota" id="ofInfo" style="margin-top:8px"></div>
   </div>
 
   <div id="resultado" style="display:none">
@@ -197,6 +203,7 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 <div id="toast"></div>
 
 <script>
+'use strict';
 // ============================================================
 // Finanças JR · Conciliação bancária
 //
@@ -219,7 +226,7 @@ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6
 const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json','Prefer':'return=representation'};
-const APP_VERSION='v2026.12.14-a';
+const APP_VERSION='v2026.12.18-a';
 
 // mesmo sbGet paginado das outras telas (teto de 1000 linhas da API)
 async function sbGet(t, q='') {
@@ -1565,6 +1572,183 @@ async function lancarConfirma(){
   }catch(e){ toast('✕ '+e.message,'var(--red)','white'); }
 }
 
+// ---------- Open Finance (Pluggy Passport) ----------
+// Desenho: claude/open-finance-na-conciliacao.md (14/12). A leitura diaria
+// (Edge Function sync-openfinance) grava o extrato em of_staging e cada
+// execucao em of_leituras. Aqui o extrato do banco vira as mesmas `linhas`
+// do CSV ({data, valor, desc, saldo}); o motor de casamento nao muda.
+//
+// A armadilha: com a autorizacao vencida a Pluggy devolve lista VAZIA com
+// HTTP 200. Por isso esta tela so usa o extrato se a ultima leitura deu
+// certo e a conta nao voltou zerada; zero linhas e falha, nunca "periodo
+// sem movimento" (regra nº 5 do contrato).
+const OF_AVISO_DIAS = 30;   // com data de vencimento do banco: avisar com um mes de folga
+const OF_AVISO_MESES = 11; // sem ela: avisar 11 meses depois do inicio da autorizacao
+const OF_JANELA = 90;       // mesmo alcance do extrato do Santander
+const OF_RENOVA = 'A renovação é manual: em https://passport.pluggy.ai, entre na Wallet e renove a conexão do Santander.';
+
+function ofDia(ts){ return ts ? String(ts).slice(0,10) : null; }
+function ofMenosDias(iso, n){
+  const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() - n);
+  return d.toISOString().slice(0,10);
+}
+function ofMaisMeses(iso, n){
+  const [a, m, d] = iso.split('-').map(Number);
+  const x = new Date(Date.UTC(a, m - 1 + n, 1));
+  const ult = new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 0)).getUTCDate();
+  x.setUTCDate(Math.min(d, ult));
+  return x.toISOString().slice(0,10);
+}
+function ofHoje(){ return new Date().toISOString().slice(0,10); }
+function ofErro(t){ return '<span style="color:var(--red)">' + t + '</span>'; }
+function ofAviso(t){ return '<span style="color:var(--yellow)">' + t + '</span>'; }
+const OF_SUBTIPO = { CHECKING_ACCOUNT: 'Conta corrente', SAVINGS_ACCOUNT: 'Poupança' };
+// As tres contas do banco tem o mesmo nome: o que distingue e o tipo e o final do numero.
+function ofRotulo(c){
+  return (OF_SUBTIPO[c.subtipo] || c.nome || 'Conta') + (c.final ? ' · final ' + c.final : '') +
+         (c.inativa ? ' · parada' : '');
+}
+
+// A autorizacao do Open Finance dura 12 meses e a renovacao e manual. Passou,
+// a leitura fica vazia sem aviso nenhum do banco. A Pluggy devolve
+// consent_expira_em nulo; entao vale a data de inicio gravada pela leitura
+// (autorizacao_desde) e o aviso abre com 11 meses. Se um dia o banco mandar
+// a data de vencimento, ela tem prioridade.
+function ofVencimento(leit){
+  const v = leit && leit.consent_expira_em;
+  if (v) {
+    const dias = Math.floor((Date.parse(v) - Date.now()) / 86400000);
+    if (dias < 0) return '<div class="usub">' + ofErro('A autorização do Open Finance venceu em ' + fmtDA(ofDia(v)) + '. ' + OF_RENOVA) + '</div>';
+    if (dias <= OF_AVISO_DIAS) return '<div class="usub">' + ofAviso('A autorização do Open Finance vence em ' + fmtDA(ofDia(v)) +
+      ' (' + dias + ' dia' + (dias === 1 ? '' : 's') + '). ' + OF_RENOVA) + '</div>';
+    return '';
+  }
+  const ini = leit && ofDia(leit.autorizacao_desde);
+  if (!ini) return '';
+  const hoje = ofHoje(), aviso = ofMaisMeses(ini, OF_AVISO_MESES), fim = ofMaisMeses(ini, 12);
+  if (hoje < aviso) return '';
+  if (hoje >= fim) return '<div class="usub">' + ofErro('A autorização do Open Finance foi dada em ' + fmtDA(ini) +
+    ' e dura 12 meses: provavelmente venceu em ' + fmtDA(fim) + '. ' + OF_RENOVA) + '</div>';
+  return '<div class="usub">' + ofAviso('A autorização do Open Finance foi dada em ' + fmtDA(ini) +
+    ' e vence por volta de ' + fmtDA(fim) + ' (12 meses). ' + OF_RENOVA) + '</div>';
+}
+
+// Ao abrir a tela: so o aviso de vencimento ou de falha, sem ler o extrato.
+// Silencioso se as tabelas ainda nao existem.
+async function ofAvisoInicial(){
+  try{
+    const [leit] = await sbGet('of_leituras','order=em.desc&limit=1');
+    if (!leit) return;
+    let h = ofVencimento(leit);
+    if (!leit.ok) h = '<div class="usub">' + ofAviso('A última leitura do banco falhou em ' + fmtDA(ofDia(leit.em)) +
+      ': ' + esc(leit.motivo || 'sem motivo') + '.') + '</div>' + h;
+    document.getElementById('ofInfo').innerHTML = h;
+  }catch(e){ /* tabelas do Open Finance ainda nao publicadas */ }
+}
+
+async function ofLigaConta(accountId, contaApp){
+  // so a coluna conta_app: e o unico UPDATE que o app tem em of_contas
+  const r = await fetch(`${SB}/rest/v1/of_contas?account_id=eq.${encodeURIComponent(accountId)}`,
+    {method:'PATCH', headers:SBH, body:JSON.stringify({conta_app: contaApp})});
+  if (!r.ok) throw new Error(await r.text());
+  const linhas = await r.json();
+  // RLS que nao cobre devolve [] com 200: zero linhas aqui e falha
+  if (!linhas.length) throw new Error('não consegui gravar a escolha da conta');
+}
+async function ofEscolhe(){
+  const sel = document.getElementById('ofSel');
+  if (!sel || !sel.value) return;
+  try{ await ofLigaConta(sel.value, CONTA.id); await carregarDoBanco(); }
+  catch(e){ toast('✕ '+e.message,'var(--red)','white'); }
+}
+let OF_CONTA = null;   // account_id da conta do banco em uso (sem passar por onclick)
+async function ofTroca(){
+  if (!OF_CONTA) return;
+  try{ await ofLigaConta(OF_CONTA, null); await carregarDoBanco(); }
+  catch(e){ toast('✕ '+e.message,'var(--red)','white'); }
+}
+
+async function carregarDoBanco(){
+  const info = document.getElementById('ofInfo');
+  info.textContent = 'Lendo o extrato do banco…';
+  try{
+    CONTA = CONTAS.find(c => c.id === document.getElementById('cConta').value);
+    if (!CONTA) { info.innerHTML = ofErro('Escolha a conta primeiro.'); return; }
+    const [leit] = await sbGet('of_leituras','order=em.desc&limit=1');
+    if (!leit) { info.innerHTML = ofErro('A leitura do banco ainda não rodou nenhuma vez. Use o CSV.'); return; }
+    const venc = ofVencimento(leit);
+    if (!leit.ok) {
+      info.innerHTML = ofErro('A última leitura do banco falhou em ' + fmtDA(ofDia(leit.em)) + ': ' +
+        esc(leit.motivo || 'sem motivo') + '. Não uso o que estiver guardado como extrato completo; use o CSV.') + venc;
+      return;
+    }
+    // limit <= 1000: o sbGet vai direto e nao acrescenta ',id.asc' (of_contas nao tem coluna id)
+    const contas = await sbGet('of_contas','order=account_id.asc&limit=1000');
+    if (!contas.length) { info.innerHTML = ofErro('Nenhuma conta do banco chegou pela Pluggy.') + venc; return; }
+    const oc = contas.find(c => c.conta_app === CONTA.id);
+    if (!oc) {
+      // primeira vez: dizer qual conta do banco e esta conta do app
+      // so contas bancarias: cartao fica para a fase do cartao (fatura nao e extrato)
+      const livres = contas.filter(c => c.tipo === 'BANK' && !c.conta_app);
+      info.innerHTML = livres.length
+        ? 'Qual conta do banco é a <b>' + esc(CONTA.nome || CONTA.id) + '</b>? ' +
+          '<select class="fs" id="ofSel" style="width:auto;display:inline-block">' +
+          livres.map(c => `<option value="${esc(c.account_id)}">${esc(ofRotulo(c))}</option>`).join('') +
+          '</select> <button class="bclear" onclick="ofEscolhe()">Usar esta</button>' + venc
+        : ofErro('Todas as contas do banco já estão ligadas a outras contas do app.') + venc;
+      return;
+    }
+    if ((leit.zeradas || '').split(',').includes(oc.account_id)) {
+      info.innerHTML = ofErro('Na última leitura o banco devolveu zero transações para ' + esc(ofRotulo(oc)) +
+        '. Não trato isso como período sem movimento; use o CSV.') + venc;
+      return;
+    }
+    // O extrato vai ate o dia da ultima atualizacao do banco: e o momento a
+    // que o saldo da conta se refere.
+    const ate = ofDia(leit.item_atualizado_em) || ofDia(leit.em);
+    const de  = ofMenosDias(ate, OF_JANELA - 1);
+    const rows = await sbGet('of_staging',
+      'select=data,valor,descricao,descricao_bruta,saldo&account_id=eq.' + encodeURIComponent(oc.account_id) +
+      '&data=gte.' + de + '&data=lte.' + ate + '&order=data.asc');
+    if (!rows.length) {
+      info.innerHTML = ofErro('Nenhuma transação do banco guardada entre ' + fmtDA(de) + ' e ' + fmtDA(ate) +
+        '. Zero linhas não é período sem movimento; use o CSV.') + venc;
+      return;
+    }
+    OF_CONTA = oc.account_id;
+    const linhas = rows.map(r => ({ data: r.data, valor: parseFloat(r.valor),
+      desc: r.descricao || r.descricao_bruta || '', saldo: r.saldo == null ? NaN : parseFloat(r.saldo) }));
+    EXTRATO = linhas;
+    PERIODO = { ini: de, fim: ate };
+    const saldo = confereSaldo(linhas);
+    // Saldo final: da cadeia, se o banco manda saldo por linha; senao o saldo
+    // da conta na leitura — prova mais fraca, e a tela tem de dizer isso.
+    const comSaldo = linhas.filter(x => !isNaN(x.saldo));
+    let notaSaldo;
+    if (comSaldo.length) {
+      document.getElementById('cSaldoFim').value = fmt(comSaldo[comSaldo.length - 1].saldo);
+      notaSaldo = saldo && saldo.erros
+        ? ofAviso('A cadeia de saldos não fecha em ' + saldo.erros + ' de ' + saldo.passos + ' passos. Pode faltar movimento na leitura.')
+        : saldo ? 'Cadeia de saldos confere nos ' + saldo.passos + ' passos ✓' : '';
+    } else if (oc.saldo != null) {
+      document.getElementById('cSaldoFim').value = fmt(oc.saldo);
+      notaSaldo = ofAviso('O banco não envia saldo por lançamento; conferido só o saldo atual da conta, na leitura de ' +
+        fmtDA(ofDia(oc.saldo_em)) + '. É uma prova mais fraca que a do CSV.');
+    } else {
+      document.getElementById('cSaldoFim').value = '';
+      notaSaldo = ofAviso('O banco não informou saldo. Preencha o saldo final à mão.');
+    }
+    document.getElementById('uzPh').innerHTML =
+      `<div class="ubig">🏦</div><div class="uprimary">Extrato do banco · ${esc(ofRotulo(oc))}</div>` +
+      `<div class="usub">${linhas.length} lançamentos · de ${fmtDA(de)} a ${fmtDA(ate)} · leitura de ${fmtDA(ofDia(leit.em))}</div>` +
+      (notaSaldo ? `<div class="usub">${notaSaldo}</div>` : '');
+    info.innerHTML = 'Conta do banco: ' + esc(ofRotulo(oc)) +
+      ' · <a href="#" onclick="ofTroca();return false">trocar</a>' + venc;
+    document.getElementById('arqInfo').textContent = 'Lendo os lançamentos do app…';
+    await rodar(de, ate);
+  }catch(e){ info.innerHTML = ofErro('Não consegui ler o extrato do banco: ' + esc(e.message)); }
+}
+
 // ---------- entrada ----------
 document.addEventListener('DOMContentLoaded', function(){
   var e = document.getElementById('appVer'); if (e) e.textContent = APP_VERSION;
@@ -1573,7 +1757,7 @@ document.addEventListener('DOMContentLoaded', function(){
   document.getElementById('cSaldoFim').addEventListener('change', function(){
     if (RES) { const { de, ate } = janela(); desenhar(de, ate); }
   });
-  JRAuth.protege(function(){ carregar(); if (window.JRRegras) JRRegras.carregar(); });
+  JRAuth.protege(function(){ carregar(); ofAvisoInicial(); if (window.JRRegras) JRRegras.carregar(); });
 });
 </script>
 </body>

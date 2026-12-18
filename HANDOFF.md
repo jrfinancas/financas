@@ -2,7 +2,22 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
-## 2026-12-18 — Duet: Open Finance, FASE 2 implementada no ramo `open-finance` — AGUARDA REVISÃO DO CLAUDE (CHAT) E O SIM DO ROBERTO
+## 2026-12-18 (manhã) — Duet: Open Finance, FASE 2 PUBLICADA (sim do Roberto, 17/12 23h43)
+
+Publicado na ordem combinada; nada ficou pela metade.
+1. SQL PARTE 1 no SQL Editor (tabelas `of_contas`, `of_staging`, `of_leituras`). Conferência: RLS ligado nas três, nenhum privilégio para anon nem PUBLIC (tabelas e sequências), `authenticated` só SELECT e, em `of_contas`, UPDATE apenas de `conta_app`; uma política por tabela.
+2. Função `sync-openfinance` publicada pelo editor do painel a partir do texto do repositório (SHA-256 conferido), Verify JWT desligado. `OF_SYNC_TOKEN` criado pelo Roberto no Supabase e no GitHub (o Duet não digita segredo).
+3. Workflow `openfinance.yml` no `main` (commit `160fcee`), 8h30 de São Paulo, com disparo manual.
+4. Primeira leitura real (disparo manual): 503, "1 conta(s) em uso voltaram sem transações" — a poupança parada, ainda sem marca. Era o esperado.
+5. PARTE 4 no SQL Editor: conta parada marcada; conta corrente pareada com `santander-cc`; poupança em uso pareada com `poupanca-santander`. A linha da leitura de teste foi apagada (registro de montagem, não de operação).
+6. Segunda leitura: 200, `{"ok":true,"contas":7,"transacoes":152,"zeradas":0,"paradas":1}`. Leitura repetida não duplica (152 na área de espera).
+7. **Correção na publicação, para o Claude revisar** (commit `a17198c`, função v2026.12.18-b): a âncora saiu 16/12/2026, porque o `createdAt` da Pluggy vem em UTC e a conexão foi feita à noite de 15/12. Agora `diaSP()` converte para o dia de São Paulo (também o "hoje" da função). Âncora gravada: **15/12/2026** (critério 6). Os 44 casos da função seguem passando.
+8. Chamada real da consulta da tela, por PostgREST no próprio banco: a consulta antiga da lista de contas responde 400 "coluna inexistente" (o erro do item 1, reproduzido no banco real); as consultas novas da tela (contas, última leitura, extrato com paginação) passam do analisador e param no 401 do anon. Como `authenticated` (SQL Editor, transação desfeita): 7 contas visíveis, a leitura visível, 143 lançamentos da conta corrente na janela, e a troca de conta do app aceita.
+9. `conciliacao.html` v2026.12.18-a no `main` (este commit).
+
+Segue em aberto para o Claude (chat): a janela de 90 dias da poupança começa antes da data de partida dela (17/12).
+
+## 2026-12-18 — Duet: Open Finance, FASE 2 implementada no ramo `open-finance` — publicada (ver acima)
 
 Especificação: `claude/open-finance-fase-2.md` (17/12). Gatilho 3 (tabela nova, função pública, segredo de terceiro): **nada no `main` nem no Supabase**. Ramo rebaseado sobre o `main` atual; commit `59f585a`.
 
