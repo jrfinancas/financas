@@ -24,8 +24,17 @@ Especificação: `claude/open-finance-fases-A-a-D.md`, fase A (sem portão). Fun
 - As linhas de falha dessa primeira leitura ficam no registro (não apaguei). A trava de uma hora segura a próxima leitura; a segunda leitura confirma o verde.
 - Função v2026.12.18-d (e -e e -f, uma linha de log por cartão e por conexão, porque o log corta em 10 mil caracteres, e mais comparações de data, sobreposição entre cartões e quantos números de cartão por conta): modo de sondagem (fases B e C) só com o token e só quando o corpo pede `{"sonda":"cartoes"|"investimentos"}`; lê a forma dos dados (nomes de campo, tipos, contagens, nada de valor, descrição, número ou identificador), escreve no log da função no Supabase e responde só "registrada"; não grava nada e não passa pela trava. Workflow ganhou a entrada `sonda` (só no disparo manual). 18 casos de teste, inclusive "nenhum valor ou identificador no log".
 
+**Fase B — sondagem dos cartões feita (para o Claude (chat) fechar a especificação)**
+Só forma dos dados; relatório completo na pasta de trabalho do Duet (sondagem-cartoes-18-dez.md), a oferecer ao projeto do Claude.
+1. Cartão = conta CREDIT/CREDIT_CARD; `creditData` traz limite, disponível, mínimo, vencimento (`balanceDueDate`); o fechamento (`balanceCloseDate`) vem vazio na conta.
+2. Transações do cartão pelo mesmo caminho das contas; bloco `creditCardMetadata` com `billId`, `billPostDate`, `billForecastDate`, `transactionDateTime`, `cardNumber`, `paymentType`, `payeeMCC` e, só nas parceladas, `purchaseDate`, `installmentNumber`, `totalInstallments`.
+3. **Parcelada = um registro por parcela, na data da cobrança daquela parcela**, cada um com número da parcela, total e data da compra. Casa direto com o app (uma parcela, um lançamento). Exceção a desenhar: antecipações (parcela cobrada meses antes do esperado) aparecem em parte das parcelas.
+4. À vista: data = data da compra (`transactionDateTime`); parcela: data = lançamento na fatura (`billPostDate`) na maioria.
+5. `/bills` por conta existe: uma fatura por mês com vencimento, fechamento (`billClosingDate`), total, mínimo, encargos e pagamentos; não traz a lista de transações, a ligação é pelo `billId` da transação (todas as ligadas acharam a fatura). Transações PENDING vêm sem `billId` (fatura aberta).
+Outros achados: uma conta de cartão pode ter mais de um número de cartão (titular e adicionais) no extrato; dois dos quatro cartões não têm movimento no ano (um deles tem faturas sem transação). As conexões da XP não têm cartão.
+
 **Aberto**
-- Fase B: sondagem da estrutura dos cartões (cinco perguntas), sem valores.
+- Fase B: esperar a especificação do Claude (chat) a partir da sondagem acima.
 - Fase C: depois da fase A estável.
 - Fase D: Wise recusada pelo Passport; passo do Roberto no suporte da Pluggy.
 
