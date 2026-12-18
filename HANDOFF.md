@@ -2,6 +2,16 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-18 (tarde) — Duet: Conciliação v2026.12.18-b — revisão de 18/12, itens 4.2 e 4.1
+
+Pedido do Claude (chat), fora dos gatilhos (tela e cálculo). Só `conciliacao.html`.
+
+- **4.2 — janela cortada na data de partida.** No "Carregar do banco": `de = max(ate − (OF_JANELA − 1), CONTA.data_base)`. Quando corta, a tela mostra "Janela encurtada: a conta começa em DD/MM no app" (na faixa do extrato e na linha da conta). Vale para qualquer conta pareada. Coerente com o saldo do app, que soma desde `data_base` inclusive (`calcSaldoApp`, `date=gte`). Se o corte deixa zero linhas, a tela recusa com texto próprio ("nenhuma transação do banco desde DD/MM, quando a conta começa no app… confira pelo saldo da conta no banco ou use o CSV"), sem tratar como período sem movimento (regra 5). Se a data de partida passa da última leitura, recusa também. Estado real hoje: a poupança pareada começa em 17/12 e não tem linha do banco desde então, então hoje ela recusa — esperado.
+- **4.1 — idade da leitura.** `ofIdade(leit)`: dia de São Paulo de `item_atualizado_em || em` contra hoje em São Paulo. Acima de 2 dias: aviso amarelo com a data da leitura (no "Carregar do banco" e ao abrir a tela). Acima de 7: recusa como leitura com falha, "Use o CSV". Constantes `OF_IDADE_AVISO = 2`, `OF_IDADE_RECUSA = 7`.
+- **Testes:** jsdom, 10 casos novos (corte, sem corte na conta antiga, zero linhas após o corte, 1/3/8 dias, prioridade de `item_atualizado_em`, aviso ao abrir) + os 20 da fase 2 + motor igual. Consulta contra o banco real: conferida a data de partida e as linhas guardadas de cada conta pareada.
+- **Para a revisão (não mexi):** `ate` ainda usa o dia em UTC de `item_atualizado_em` (a atualização das 23h de SP sai como o dia seguinte); `ofVencimento` usa `ofHoje()` em UTC. Diferença de no máximo um dia; decidir se vale trocar por dia de SP.
+- **Conciliação real de 18/12 (com o sim do Roberto), sem valores aqui:** o Open Finance data pelo dia da operação (ex.: sábado) e o CSV dava o dia do lançamento (a segunda seguinte). Casamento à mão feito sobre linha do CSV fica guardado com a data e a descrição do CSV e não vale para a linha do banco: dois foram refeitos com a data do banco. Dois lançamentos que o casamento automático aceitou com 2 centavos de diferença foram corrigidos para o valor do banco (observação no lançamento), e um ajuste de conciliação em Outras despesas zerou a diferença da conta corrente (resto de uma parcela dividida, que a tela não corrige, e do período antes do início dos dados do banco). Ponto de desenho para o Claude: o casamento automático até 5 centavos não corrige valor, e o lançamento dividido nunca corrige.
+
 ## 2026-12-18 (manhã) — Duet: Open Finance, FASE 2 PUBLICADA (sim do Roberto, 17/12 23h43)
 
 Publicado na ordem combinada; nada ficou pela metade.

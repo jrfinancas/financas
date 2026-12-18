@@ -226,7 +226,7 @@ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6
 const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json','Prefer':'return=representation'};
-const APP_VERSION='v2026.12.18-a';
+const APP_VERSION='v2026.12.18-b';
 
 // mesmo sbGet paginado das outras telas (teto de 1000 linhas da API)
 async function sbGet(t, q='') {
@@ -1600,6 +1600,21 @@ function ofMaisMeses(iso, n){
   return x.toISOString().slice(0,10);
 }
 function ofHoje(){ return new Date().toISOString().slice(0,10); }
+// Dia de Sao Paulo (a leitura roda as 8h30 daqui; UTC vira o dia as 21h)
+function ofDiaSP(ts){
+  if (!ts) return null;
+  const d = new Date(ts);
+  return isNaN(d) ? String(ts).slice(0,10) : d.toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' });
+}
+function ofDiasEntre(a, b){ return Math.round((Date.parse(b + 'T00:00:00Z') - Date.parse(a + 'T00:00:00Z')) / 86400000); }
+const OF_IDADE_AVISO = 2;   // leitura diaria: um dia de folga cobre falha isolada
+const OF_IDADE_RECUSA = 7;  // acima disso a rotina parou; nao e soluco
+// Idade da ultima leitura: uma leitura antiga com ok continua com cara de
+// completa, e o que falta nao aparece como diferenca, aparece como nada.
+function ofIdade(leit){
+  const dia = ofDiaSP(leit.item_atualizado_em || leit.em);
+  return { dia, dias: dia ? ofDiasEntre(dia, ofDiaSP(new Date().toISOString())) : 0 };
+}
 function ofErro(t){ return '<span style="color:var(--red)">' + t + '</span>'; }
 function ofAviso(t){ return '<span style="color:var(--yellow)">' + t + '</span>'; }
 const OF_SUBTIPO = { CHECKING_ACCOUNT: 'Conta corrente', SAVINGS_ACCOUNT: 'Poupança' };
@@ -1640,6 +1655,10 @@ async function ofAvisoInicial(){
     const [leit] = await sbGet('of_leituras','order=em.desc&limit=1');
     if (!leit) return;
     let h = ofVencimento(leit);
+    const id0 = ofIdade(leit);
+    if (leit.ok && id0.dias > OF_IDADE_AVISO)
+      h = '<div class="usub">' + ofAviso('A última leitura do banco é de ' + fmtDA(id0.dia) + ' (' + id0.dias +
+        ' dias atrás). A leitura diária pode ter parado.') + '</div>' + h;
     if (!leit.ok) h = '<div class="usub">' + ofAviso('A última leitura do banco falhou em ' + fmtDA(ofDia(leit.em)) +
       ': ' + esc(leit.motivo || 'sem motivo') + '.') + '</div>' + h;
     document.getElementById('ofInfo').innerHTML = h;
@@ -1682,6 +1701,16 @@ async function carregarDoBanco(){
         esc(leit.motivo || 'sem motivo') + '. Não uso o que estiver guardado como extrato completo; use o CSV.') + venc;
       return;
     }
+    const idade = ofIdade(leit);
+    if (idade.dias > OF_IDADE_RECUSA) {
+      info.innerHTML = ofErro('A última leitura do banco é de ' + fmtDA(idade.dia) + ', há ' + idade.dias +
+        ' dias. A leitura diária parou; o extrato guardado terminaria nessa data com cara de completo. Use o CSV.') + venc;
+      return;
+    }
+    const avisoIdade = idade.dias > OF_IDADE_AVISO
+      ? '<div class="usub">' + ofAviso('Atenção: a última leitura do banco é de ' + fmtDA(idade.dia) + ' (' + idade.dias +
+        ' dias atrás). O extrato termina nessa data; o que entrou depois não aparece.') + '</div>'
+      : '';
     // limit <= 1000: o sbGet vai direto e nao acrescenta ',id.asc' (of_contas nao tem coluna id)
     const contas = await sbGet('of_contas','order=account_id.asc&limit=1000');
     if (!contas.length) { info.innerHTML = ofErro('Nenhuma conta do banco chegou pela Pluggy.') + venc; return; }
@@ -1706,13 +1735,29 @@ async function carregarDoBanco(){
     // O extrato vai ate o dia da ultima atualizacao do banco: e o momento a
     // que o saldo da conta se refere.
     const ate = ofDia(leit.item_atualizado_em) || ofDia(leit.em);
-    const de  = ofMenosDias(ate, OF_JANELA - 1);
+    // A janela nao volta antes da data de partida da conta no app: o que vem
+    // antes ja esta dentro do saldo de partida e nunca sera lancado.
+    let de = ofMenosDias(ate, OF_JANELA - 1);
+    const partida = CONTA.data_base ? String(CONTA.data_base).slice(0,10) : null;
+    let notaJanela = '';
+    if (partida && partida > de) {
+      de = partida;
+      notaJanela = '<div class="usub">' + ofAviso('Janela encurtada: a conta começa em ' + fmtDA(partida) + ' no app.') + '</div>';
+    }
+    if (de > ate) {
+      info.innerHTML = ofErro('A conta começa em ' + fmtDA(partida) + ' no app, depois da última leitura do banco (' +
+        fmtDA(ate) + '). Ainda não há extrato do banco para conciliar.') + avisoIdade + venc;
+      return;
+    }
     const rows = await sbGet('of_staging',
       'select=data,valor,descricao,descricao_bruta,saldo&account_id=eq.' + encodeURIComponent(oc.account_id) +
       '&data=gte.' + de + '&data=lte.' + ate + '&order=data.asc');
     if (!rows.length) {
-      info.innerHTML = ofErro('Nenhuma transação do banco guardada entre ' + fmtDA(de) + ' e ' + fmtDA(ate) +
-        '. Zero linhas não é período sem movimento; use o CSV.') + venc;
+      info.innerHTML = (notaJanela
+        ? ofErro('Nenhuma transação do banco desde ' + fmtDA(de) + ', quando a conta começa no app. ' +
+            'Não trato isso como período sem movimento; confira pelo saldo da conta no banco ou use o CSV.')
+        : ofErro('Nenhuma transação do banco guardada entre ' + fmtDA(de) + ' e ' + fmtDA(ate) +
+            '. Zero linhas não é período sem movimento; use o CSV.')) + avisoIdade + venc;
       return;
     }
     OF_CONTA = oc.account_id;
@@ -1741,9 +1786,9 @@ async function carregarDoBanco(){
     document.getElementById('uzPh').innerHTML =
       `<div class="ubig">🏦</div><div class="uprimary">Extrato do banco · ${esc(ofRotulo(oc))}</div>` +
       `<div class="usub">${linhas.length} lançamentos · de ${fmtDA(de)} a ${fmtDA(ate)} · leitura de ${fmtDA(ofDia(leit.em))}</div>` +
-      (notaSaldo ? `<div class="usub">${notaSaldo}</div>` : '');
+      (notaSaldo ? `<div class="usub">${notaSaldo}</div>` : '') + notaJanela + avisoIdade;
     info.innerHTML = 'Conta do banco: ' + esc(ofRotulo(oc)) +
-      ' · <a href="#" onclick="ofTroca();return false">trocar</a>' + venc;
+      ' · <a href="#" onclick="ofTroca();return false">trocar</a>' + notaJanela + avisoIdade + venc;
     document.getElementById('arqInfo').textContent = 'Lendo os lançamentos do app…';
     await rodar(de, ate);
   }catch(e){ info.innerHTML = ofErro('Não consegui ler o extrato do banco: ' + esc(e.message)); }
