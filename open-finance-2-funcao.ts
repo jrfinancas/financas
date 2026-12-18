@@ -1,5 +1,5 @@
 // ============================================================
-// Finanças JR · Edge Function `sync-openfinance` · v2026.12.18-a
+// Finanças JR · Edge Function `sync-openfinance` · v2026.12.18-b
 //
 // Lê o extrato do banco na Pluggy (Pluggy Passport) e grava na área de
 // espera `of_staging`. Nada vai para `transactions`: quem casa e quem lança
@@ -31,7 +31,7 @@
 // Usa Deno.serve nativo: import de deno.land/std quebra o boot.
 // ============================================================
 
-export const VERSAO = 'v2026.12.18-a';
+export const VERSAO = 'v2026.12.18-b';
 export const PLUGGY = 'https://api.pluggy.ai';
 export const RENOVAR = 'renove em https://passport.pluggy.ai, na Wallet, na conexão do Santander';
 const VENCIDA = ['USER_AUTHORIZATION_EXPIRED', 'CONSENT_EXPIRED'];
@@ -151,10 +151,22 @@ export function situacaoConta(nLinhas, inativa, saldo) {
 //  - conexão nova (outro item) ou renovação depois de um vencimento: a
 //    primeira leitura bem sucedida abre a âncora nova.
 // Só abre âncora em leitura bem sucedida; em falha, só carrega a anterior.
+// Dia no calendário de São Paulo. Data pura fica como está; data com hora
+// (ex.: createdAt da Pluggy, em UTC) vira o dia de São Paulo: a conexão feita
+// às 21h de 15/12 é de 15/12, não de 16/12 como o UTC diria.
+export function diaSP(v) {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}/.test(v)) return null;
+  if (v.length <= 10) return v.slice(0, 10);
+  const d = new Date(v);
+  if (isNaN(d.getTime())) return v.slice(0, 10);
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Sao_Paulo',
+    year: 'numeric', month: '2-digit', day: '2-digit' }).format(d);
+}
+
 export function escolheAncora({ anterior, mesmoItem, renovou, maisAntigaOk, itemCriado, hoje, ok }) {
   if (anterior && mesmoItem && !renovou) return anterior;
   if (!ok) return null;
-  const dia = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) ? v.slice(0, 10) : null;
+  const dia = diaSP;
   const criado = dia(itemCriado);
   if (!anterior) {
     const cand = [criado, dia(maisAntigaOk), hoje].filter(Boolean).filter(d => d <= hoje);
@@ -255,7 +267,7 @@ export async function trata(req, env = (k) => Deno.env.get(k), chamaPluggy = plu
     renovou = !!(venc && venc.length);
   }
   const base = { anterior: ant ? ant.autorizacao_desde : null, mesmoItem: !!ant && ant.item_id === ITEM,
-                 renovou, hoje: new Date().toISOString().slice(0, 10) };
+                 renovou, hoje: diaSP(new Date().toISOString()) };
   ancora = escolheAncora({ ...base, ok: false });
 
   if (!CID || !CSE || !ITEM) {
