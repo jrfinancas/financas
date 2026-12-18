@@ -1,5 +1,5 @@
 // ============================================================
-// Finanças JR · Edge Function `sync-openfinance` · v2026.12.18-e
+// Finanças JR · Edge Function `sync-openfinance` · v2026.12.18-f
 //
 // Lê o extrato do banco na Pluggy (Pluggy Passport) e grava na área de
 // espera `of_staging`. Nada vai para `transactions`: quem casa e quem lança
@@ -32,7 +32,7 @@
 // Usa Deno.serve nativo: import de deno.land/std quebra o boot.
 // ============================================================
 
-export const VERSAO = 'v2026.12.18-e';
+export const VERSAO = 'v2026.12.18-f';
 export const PLUGGY = 'https://api.pluggy.ai';
 export const RENOVAR = 'renove em https://passport.pluggy.ai, na Wallet, na conexão deste banco';
 const VENCIDA = ['USER_AUTHORIZATION_EXPIRED', 'CONSENT_EXPIRED'];
@@ -482,6 +482,7 @@ export function estatCartao(txs) {
     if (new Set(nums).size === nums.length) e.grupos_parcelas_distintas++;
   }
   e.grupos = grupos.size;
+  e.numeros_de_cartao_distintos = new Set(txs.map(t => t.creditCardMetadata && t.creditCardMetadata.cardNumber).filter(Boolean)).size;
   return e;
 }
 
@@ -503,6 +504,7 @@ async function sonda(tipo, env, chamaPluggy) {
         for (const a of contas) conta1(cx.contas_por_tipo, a.type + '/' + a.subtype);
         if (tipo === 'cartoes') {
           cx.cartoes = [];
+          const vistos = [];   // por cartão: ids e "data|valor|descrição" (só para contar sobreposição)
           for (const a of contas.filter(a => a.type === 'CREDIT')) {
             const primeiro = !cx.cartoes.length;
             const c = { cartao: cx.cartoes.length + 1, subtipo: a.subtype };
@@ -511,14 +513,19 @@ async function sonda(tipo, env, chamaPluggy) {
             try { txs = await lerTransacoes(apiKey, a.id, desde, chamaPluggy); c.extrato = estatCartao(txs); }
             catch (e) { c.extrato_erro = String(e && e.message || e).slice(0, 120); }
             if (c.extrato && !primeiro) { delete c.extrato.campos; delete c.extrato.campos_metadata; }
+            const ids = new Set(txs.map(t => t.id)), chaves = new Set(txs.map(t => [dia(t.date), t.amount, t.description].join('|')));
+            c.sobreposicao = vistos.map((v, j) => ({ com_cartao: j + 1,
+              mesmo_id: [...ids].filter(x => v.ids.has(x)).length,
+              mesma_data_valor_descricao: [...chaves].filter(x => v.chaves.has(x)).length }));
+            vistos.push({ ids, chaves });
             try {
               const b = await chamaPluggy('/bills?accountId=' + encodeURIComponent(a.id), apiKey);
               const bs = (b && b.results) || [];
-              const ids = new Set(bs.map(x => x.id));
+              const idsF = new Set(bs.map(x => x.id));
               const ligadas = txs.filter(t => t.creditCardMetadata && t.creditCardMetadata.billId);
               c.faturas = { quantidade: bs.length, tem_next: !!(b && b.next), total_paginas: b && b.totalPages,
-                transacoes_com_fatura_conhecida: ligadas.filter(t => ids.has(t.creditCardMetadata.billId)).length,
-                transacoes_com_fatura_desconhecida: ligadas.filter(t => !ids.has(t.creditCardMetadata.billId)).length,
+                transacoes_com_fatura_conhecida: ligadas.filter(t => idsF.has(t.creditCardMetadata.billId)).length,
+                transacoes_com_fatura_desconhecida: ligadas.filter(t => !idsF.has(t.creditCardMetadata.billId)).length,
                 faturas_sem_transacao: bs.filter(x => !ligadas.some(t => t.creditCardMetadata.billId === x.id)).length };
               if (primeiro) c.faturas.campos = uniaoFormas(bs);
               if (primeiro) c.faturas.campos_encargos = uniaoFormas(bs.flatMap(x => x.financeCharges || []));
