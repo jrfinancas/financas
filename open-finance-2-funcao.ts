@@ -1,33 +1,44 @@
 // ============================================================
-// Finanças JR · Edge Function `sync-openfinance` · v2026.12.15-a
+// Finanças JR · Edge Function `sync-openfinance` · v2026.12.18-a
 //
-// Lê o extrato do banco na Pluggy (Meu Pluggy) e grava na área de espera
-// `of_staging`. Nada vai para `transactions`: quem casa e quem lança é
-// você, na Conciliação. Desenho: claude/open-finance-na-conciliacao.md.
+// Lê o extrato do banco na Pluggy (Pluggy Passport) e grava na área de
+// espera `of_staging`. Nada vai para `transactions`: quem casa e quem lança
+// é você, na Conciliação. Desenho: claude/open-finance-na-conciliacao.md;
+// fase 2: claude/open-finance-fase-2.md (17/12).
 //
 // Segredos (Supabase → Edge Functions → Secrets; NUNCA no repositório):
-//   PLUGGY_CLIENT_ID, PLUGGY_CLIENT_SECRET, PLUGGY_ITEM_ID
+//   PLUGGY_CLIENT_ID, PLUGGY_CLIENT_SECRET, PLUGGY_ITEM_ID, OF_SYNC_TOKEN
 // SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY o Supabase já injeta.
 //
 // A armadilha do desenho: quando a autorização vence, a Pluggy responde
-// 200 com LISTA VAZIA. Por isso, antes de ler, a função consulta o item
-// (GET /items/{id}) e só lê se o status for UPDATED. Conta que volta com
-// zero transações fica registrada em of_leituras.zeradas e a Conciliação
-// recusa usá-la como "período sem movimento" (regra nº 5 do contrato).
+// 200 com LISTA VAZIA. Por isso:
+//   - antes de ler, a função consulta o item (GET /items/{id}) e só lê se
+//     o status for UPDATED;
+//   - conta bancária que volta com zero transações DERRUBA a leitura
+//     (ok = false, resposta 503, workflow vermelho, e-mail do GitHub). A
+//     única exceção é a conta parada conhecida (of_contas.inativa), e só
+//     enquanto o saldo dela for zero e ela não tiver movimento;
+//   - a Pluggy devolve consentExpiresAt nulo, então a função grava a data
+//     de início da autorização (of_leituras.autorizacao_desde) e a tela
+//     avisa a partir de 11 meses dela.
 //
-// Quem chama: o workflow diário do GitHub (openfinance.yml), sem chave,
-// no molde do keep-alive. Publicar com "Verify JWT" DESLIGADO. Sem chave,
-// um estranho só consegue disparar a leitura: a resposta traz contagens e
-// estado, nunca dado do banco; e a função recusa rodar de novo antes de
+// Quem chama: o workflow diário do GitHub (openfinance.yml), só por POST e
+// com o cabeçalho x-jr-token = OF_SYNC_TOKEN. Publicar com "Verify JWT"
+// DESLIGADO (o token próprio substitui o JWT). Sem token: 401, sem tocar no
+// banco nem na Pluggy. Além disso a função recusa rodar de novo antes de
 // INTERVALO_MIN desde a última tentativa (a Pluggy só atualiza a cada 24 h).
+// Cartões ficam fora desta fase: só contas BANK têm o extrato lido.
 // Usa Deno.serve nativo: import de deno.land/std quebra o boot.
 // ============================================================
 
-export const VERSAO = 'v2026.12.15-a';
+export const VERSAO = 'v2026.12.18-a';
 export const PLUGGY = 'https://api.pluggy.ai';
-export const JANELA_DIAS = 100;      // o extrato do Santander cobre 90 dias; 10 de folga
+export const RENOVAR = 'renove em https://passport.pluggy.ai, na Wallet, na conexão do Santander';
+const VENCIDA = ['USER_AUTHORIZATION_EXPIRED', 'CONSENT_EXPIRED'];
+export const JANELA_DIAS = 100;      // a Conciliação usa 90 dias; 10 de folga
 export const INTERVALO_MIN = 60;     // trava contra disparo repetido
-const MAX_PAGINAS = 40;              // 40 × 500 transações por conta: teto de segurança
+const MAX_PAGINAS = 40;              // 40 páginas do tamanho padrão da Pluggy por conta (a sondagem
+                                     // viu 483 transações de um ano numa página só): teto de segurança
 
 // ---------- partes puras (testadas fora do ar) ----------
 
@@ -42,10 +53,10 @@ export function avaliaItem(item) {
                  consent_expira_em: consent, item_atualizado_em: item && item.lastUpdatedAt || null };
   if (!item || !status) return { ...base, ok: false, motivo: 'a Pluggy não devolveu o item' };
   if (consent && Date.parse(consent) <= Date.now())
-    return { ...base, ok: false, motivo: 'a autorização do Meu Pluggy venceu: renove no painel da Pluggy (Demo, Conectar Conta, MeuPluggy)' };
+    return { ...base, erro_codigo: 'CONSENT_EXPIRED', ok: false, motivo: 'a autorização do banco venceu: ' + RENOVAR };
   if (status === 'UPDATED') return { ...base, ok: true, motivo: null };
   if (erro === 'USER_AUTHORIZATION_EXPIRED' || exec === 'USER_AUTHORIZATION_EXPIRED')
-    return { ...base, ok: false, motivo: 'a autorização do Meu Pluggy venceu: renove no painel da Pluggy (Demo, Conectar Conta, MeuPluggy)' };
+    return { ...base, erro_codigo: 'USER_AUTHORIZATION_EXPIRED', ok: false, motivo: 'a autorização do banco venceu: ' + RENOVAR };
   if (status === 'UPDATING') return { ...base, ok: false, motivo: 'o banco estava atualizando; a próxima leitura tenta de novo' };
   if (status === 'LOGIN_ERROR') return { ...base, ok: false, motivo: 'o banco recusou o acesso (' + (erro || exec || 'sem código') + ')' };
   if (status === 'OUTDATED') return { ...base, ok: false, motivo: 'a última atualização do banco falhou (' + (erro || exec || 'sem código') + ')' };
@@ -61,6 +72,19 @@ const num2 = (v) => {
   const n = typeof v === 'number' ? v : parseFloat(v);
   return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
 };
+
+// Descrição (fase 2, item 5): a sondagem achou merchant.name em UM registro
+// só. Ordem: description → descriptionRaw → acrescenta a contraparte do
+// pagamento (quem recebeu, na saída; quem pagou, na entrada — na entrada o
+// receiver é o próprio Roberto) → merchant.name só como último recurso.
+export function descricaoDe(t, tipo) {
+  const base = corta(t.description, 200) || corta(t.descriptionRaw, 200);
+  const pd = t.paymentData || {};
+  const lado = tipo === 'CREDIT' ? pd.payer : pd.receiver;
+  const outro = corta(lado && lado.name, 120);
+  if (base && outro && !base.toLowerCase().includes(outro.toLowerCase())) return corta(base + ' · ' + outro, 200);
+  return base || outro || corta(t.merchant && t.merchant.name, 200);
+}
 
 // Transação da Pluggy → linha de of_staging. Devolve null para o que não
 // entra: PENDING (ainda não liquidada; o id muda quando liquida), sem id,
@@ -83,7 +107,7 @@ export function linhaStaging(t, itemId) {
     data,
     valor,
     tipo,
-    descricao: corta(t.merchant && t.merchant.name, 200) || corta(t.description, 200),
+    descricao: descricaoDe(t, tipo),
     descricao_bruta: corta(t.descriptionRaw, 300),
     saldo: num2(t.balance),
     moeda: corta(t.currencyCode, 8),
@@ -98,11 +122,55 @@ export function linhaConta(a, itemId, agoraISO) {
     tipo: corta(a.type, 20),
     subtipo: corta(a.subtype, 40),
     nome: corta(a.marketingName || a.name, 120),
+    final: corta(a.number, 80) ? corta(a.number, 80).slice(-4) : null,
     moeda: corta(a.currencyCode, 8),
     saldo: num2(a.balance),
     saldo_em: agoraISO,
     atualizado_em: agoraISO,
   };
+}
+
+// Conta bancária que voltou sem nenhuma transação válida: é falha de
+// leitura (regra 5), salvo a conta parada conhecida — marcada em
+// of_contas.inativa — e só enquanto o saldo dela for zero. Conta marcada que
+// passou a ter saldo ou movimento: a marca não vale mais, alarme.
+// Devolve 'ok' | 'zerada' | 'parada' | 'marca_vencida'.
+export function situacaoConta(nLinhas, inativa, saldo) {
+  const semSaldo = saldo === 0;
+  if (inativa && (!semSaldo || nLinhas > 0)) return 'marca_vencida';
+  if (nLinhas > 0) return 'ok';
+  return inativa ? 'parada' : 'zerada';
+}
+
+// Início da autorização em vigor (fase 2, item 3). A Pluggy devolve
+// consentExpiresAt nulo; sem uma âncora própria não há aviso de vencimento
+// nenhum. Regras:
+//  - mesma conexão e nenhum vencimento registrado depois da âncora: mantém;
+//  - sem âncora ainda: a data mais antiga entre a criação da conexão na
+//    Pluggy e a leitura bem sucedida mais antiga (erra para o lado seguro);
+//  - conexão nova (outro item) ou renovação depois de um vencimento: a
+//    primeira leitura bem sucedida abre a âncora nova.
+// Só abre âncora em leitura bem sucedida; em falha, só carrega a anterior.
+export function escolheAncora({ anterior, mesmoItem, renovou, maisAntigaOk, itemCriado, hoje, ok }) {
+  if (anterior && mesmoItem && !renovou) return anterior;
+  if (!ok) return null;
+  const dia = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v)) ? v.slice(0, 10) : null;
+  const criado = dia(itemCriado);
+  if (!anterior) {
+    const cand = [criado, dia(maisAntigaOk), hoje].filter(Boolean).filter(d => d <= hoje);
+    return cand.sort()[0];
+  }
+  if (!mesmoItem && criado && criado <= hoje) return criado;   // conexão nova
+  return hoje;                                                 // renovação da mesma conexão
+}
+
+// Comparação em tempo constante (o token não vaza pela demora da resposta).
+export function mesmoToken(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || !a || !b) return false;
+  let d = a.length ^ b.length;
+  for (let i = 0; i < Math.max(a.length, b.length); i++)
+    d |= (a.charCodeAt(i % a.length) ^ b.charCodeAt(i % b.length));
+  return d === 0;
 }
 
 export function dataDe(diasAtras, agora = new Date()) {
@@ -143,25 +211,31 @@ function resposta(status, obj) {
   });
 }
 
-export async function trata(req) {
-  if (req.method !== 'POST' && req.method !== 'GET') return resposta(405, { ok: false });
-  const SB = Deno.env.get('SUPABASE_URL');
-  const SR = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
-  const CID = Deno.env.get('PLUGGY_CLIENT_ID');
-  const CSE = Deno.env.get('PLUGGY_CLIENT_SECRET');
-  const ITEM = Deno.env.get('PLUGGY_ITEM_ID');
+export async function trata(req, env = (k) => Deno.env.get(k), chamaPluggy = pluggy, chamaBanco = fetch) {
+  // só POST: GET deixaria rastreador e pré-visualização de link dispararem leitura
+  if (req.method !== 'POST') return resposta(405, { ok: false });
+  const TOKEN = env('OF_SYNC_TOKEN');
+  if (!TOKEN) return resposta(503, { ok: false, motivo: 'falta o segredo OF_SYNC_TOKEN no Supabase' });
+  if (!mesmoToken(req.headers.get('x-jr-token') || '', TOKEN)) return resposta(401, { ok: false });
+
+  const SB = env('SUPABASE_URL');
+  const SR = env('SUPABASE_SERVICE_ROLE_KEY');
+  const CID = env('PLUGGY_CLIENT_ID');
+  const CSE = env('PLUGGY_CLIENT_SECRET');
+  const ITEM = env('PLUGGY_ITEM_ID');
   if (!SB || !SR) return resposta(500, { ok: false, motivo: 'função sem acesso ao banco' });
   const H = { apikey: SR, Authorization: 'Bearer ' + SR, 'Content-Type': 'application/json' };
 
   const sb = async (caminho, init = {}) => {
-    const r = await fetch(SB + '/rest/v1/' + caminho, { ...init, headers: { ...H, ...(init.headers || {}) } });
+    const r = await chamaBanco(SB + '/rest/v1/' + caminho, { ...init, headers: { ...H, ...(init.headers || {}) } });
     if (!r.ok) throw new Error('banco respondeu ' + r.status + ' em ' + caminho.split('?')[0]);
     const txt = await r.text();             // return=minimal devolve 201 sem corpo
     return txt ? JSON.parse(txt) : null;
   };
+  let ancora = null;                        // carregada em toda linha de of_leituras
   const registra = (l) => sb('of_leituras', {
     method: 'POST', headers: { Prefer: 'return=minimal' },
-    body: JSON.stringify({ versao: VERSAO, item_id: ITEM || null, ...l }),
+    body: JSON.stringify({ versao: VERSAO, item_id: ITEM || null, autorizacao_desde: ancora, ...l }),
   });
 
   // trava contra disparo repetido (inclui tentativas que falharam)
@@ -172,6 +246,18 @@ export async function trata(req) {
     return ult[0].ok ? resposta(200, { ok: true, pulado: true, versao: VERSAO })
                      : resposta(503, { ok: false, pulado: true, motivo: ult[0].motivo, versao: VERSAO });
 
+  // âncora anterior, e se houve vencimento registrado depois dela
+  const [ant] = (await sb('of_leituras?select=em,item_id,autorizacao_desde&autorizacao_desde=not.is.null&order=em.desc&limit=1')) || [];
+  let renovou = false;
+  if (ant) {
+    const venc = await sb('of_leituras?select=em&em=gt.' + encodeURIComponent(ant.em) +
+                          '&erro_codigo=in.(' + VENCIDA.join(',') + ')&limit=1');
+    renovou = !!(venc && venc.length);
+  }
+  const base = { anterior: ant ? ant.autorizacao_desde : null, mesmoItem: !!ant && ant.item_id === ITEM,
+                 renovou, hoje: new Date().toISOString().slice(0, 10) };
+  ancora = escolheAncora({ ...base, ok: false });
+
   if (!CID || !CSE || !ITEM) {
     await registra({ ok: false, motivo: 'faltam os segredos da Pluggy no Supabase' });
     return resposta(503, { ok: false, motivo: 'faltam os segredos da Pluggy no Supabase' });
@@ -179,39 +265,46 @@ export async function trata(req) {
 
   let item = null;
   try {
-    const auth = await pluggy('/auth', null, { method: 'POST', body: JSON.stringify({ clientId: CID, clientSecret: CSE }) });
+    const auth = await chamaPluggy('/auth', null, { method: 'POST', body: JSON.stringify({ clientId: CID, clientSecret: CSE }) });
     const apiKey = auth && auth.apiKey;
     if (!apiKey) throw new Error('a Pluggy não devolveu a chave de acesso');
 
-    item = await pluggy('/items/' + encodeURIComponent(ITEM), apiKey);
+    item = await chamaPluggy('/items/' + encodeURIComponent(ITEM), apiKey);
     const av = avaliaItem(item);
+    const comum = { item_status: av.status, consent_expira_em: av.consent_expira_em, item_atualizado_em: av.item_atualizado_em };
     if (!av.ok) {
-      await registra({ ok: false, item_status: av.status, erro_codigo: av.erro_codigo, motivo: av.motivo,
-                       consent_expira_em: av.consent_expira_em, item_atualizado_em: av.item_atualizado_em });
+      // vencimento: a âncora antiga deixa de valer (a próxima leitura boa abre outra)
+      if (VENCIDA.includes(av.erro_codigo)) ancora = null;
+      await registra({ ok: false, ...comum, erro_codigo: av.erro_codigo, motivo: av.motivo });
       return resposta(503, { ok: false, motivo: av.motivo, versao: VERSAO });
     }
 
     const agora = new Date().toISOString();
-    const contas = await pluggy('/accounts?itemId=' + encodeURIComponent(ITEM), apiKey);
+    const contas = await chamaPluggy('/accounts?itemId=' + encodeURIComponent(ITEM), apiKey);
     const lista = (contas && Array.isArray(contas.results)) ? contas.results : [];
-    if (!lista.length) {
-      await registra({ ok: false, item_status: av.status, motivo: 'a Pluggy devolveu zero contas com o item saudável',
-                       consent_expira_em: av.consent_expira_em, item_atualizado_em: av.item_atualizado_em, contas: 0 });
-      return resposta(503, { ok: false, motivo: 'zero contas', versao: VERSAO });
+    const bancos = lista.filter(a => a && a.type === 'BANK' && a.id);
+    if (!bancos.length) {
+      await registra({ ok: false, ...comum, motivo: 'a Pluggy devolveu zero contas bancárias com o item saudável', contas: lista.length });
+      return resposta(503, { ok: false, motivo: 'zero contas bancárias', versao: VERSAO });
     }
 
-    // conta: upsert só das colunas da Pluggy; conta_app (sua escolha) fica intacta
+    // conta: upsert só das colunas da Pluggy; conta_app e inativa (escolhas) ficam intactas
     await sb('of_contas?on_conflict=account_id', {
       method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify(lista.map(a => linhaConta(a, ITEM, agora)).filter(c => c.account_id)),
     });
+    const marcas = await sb('of_contas?select=account_id,inativa&item_id=eq.' + encodeURIComponent(ITEM) + '&limit=1000') || [];
+    const inativa = new Set(marcas.filter(m => m.inativa).map(m => m.account_id));
 
     const desde = dataDe(JANELA_DIAS);
-    let total = 0; const zeradas = [];
-    for (const a of lista) {
-      const brutas = await lerTransacoes(apiKey, a.id, desde);
-      const linhas = brutas.map(t => linhaStaging({ accountId: a.id, ...t }, ITEM)).filter(Boolean);
-      if (!linhas.length) { zeradas.push(a.id); continue; }
+    let total = 0; const zeradas = []; const paradas = []; const vencidas = [];
+    for (const a of bancos) {
+      const brutas = await lerTransacoes(apiKey, a.id, desde, chamaPluggy);
+      const linhas = brutas.map(t => linhaStaging({ ...t, accountId: (t && t.accountId) || a.id }, ITEM)).filter(Boolean);
+      const sit = situacaoConta(linhas.length, inativa.has(a.id), num2(a.balance));
+      if (sit === 'zerada') zeradas.push(a.id);
+      if (sit === 'parada') paradas.push(a.id);
+      if (sit === 'marca_vencida') { vencidas.push(a.id); zeradas.push(a.id); }
       for (let i = 0; i < linhas.length; i += 500) {
         await sb('of_staging?on_conflict=tx_id', {
           method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
@@ -221,11 +314,25 @@ export async function trata(req) {
       total += linhas.length;
     }
 
-    await registra({ ok: true, item_status: av.status, consent_expira_em: av.consent_expira_em,
-                     item_atualizado_em: av.item_atualizado_em, contas: lista.length, transacoes: total,
+    // leitura inteiramente vazia, ou conta em uso vazia: é a autorização
+    // vencida com 200 e lista vazia. Nunca "período sem movimento".
+    const ok = total > 0 && zeradas.length === 0;
+    if (ok) {
+      const [velha] = ant ? [] : (await sb('of_leituras?select=em&ok=is.true&item_id=eq.' + encodeURIComponent(ITEM) +
+                                         '&order=em.asc&limit=1')) || [];
+      ancora = escolheAncora({ ...base, ok: true, maisAntigaOk: velha ? velha.em : null, itemCriado: item && item.createdAt });
+    }
+    const partes = [];
+    if (!total) partes.push('todas as contas bancárias voltaram sem transações');
+    else if (zeradas.length - vencidas.length) partes.push((zeradas.length - vencidas.length) + ' conta(s) em uso voltaram sem transações');
+    if (vencidas.length) partes.push(vencidas.length + ' conta(s) marcada(s) como parada(s) passaram a ter saldo ou movimento: a marca não vale mais');
+    if (!ok && !vencidas.length) partes.push('pode ser a autorização vencida (' + RENOVAR + ')');
+    if (ok && paradas.length) partes.push(paradas.length + ' conta parada conhecida, sem saldo, ignorada');
+    await registra({ ok, ...comum, contas: lista.length, transacoes: total,
                      zeradas: zeradas.length ? zeradas.join(',') : null,
-                     motivo: zeradas.length ? zeradas.length + ' conta(s) voltaram com zero transações' : null });
-    return resposta(200, { ok: true, contas: lista.length, transacoes: total, zeradas: zeradas.length, versao: VERSAO });
+                     motivo: partes.length ? partes.join('; ') : null });
+    return resposta(ok ? 200 : 503, { ok, contas: lista.length, transacoes: total, zeradas: zeradas.length,
+                                     paradas: paradas.length, versao: VERSAO });
   } catch (e) {
     // a mensagem nunca carrega segredo: só caminho e código HTTP
     const motivo = String(e && e.message || e).slice(0, 200);
@@ -234,4 +341,4 @@ export async function trata(req) {
   }
 }
 
-if (typeof Deno !== 'undefined' && typeof Deno.serve === 'function') Deno.serve(trata);
+if (typeof Deno !== 'undefined' && typeof Deno.serve === 'function') Deno.serve((req) => trata(req));

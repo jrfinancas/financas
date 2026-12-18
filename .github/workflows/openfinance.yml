@@ -1,8 +1,11 @@
-# Lê o extrato do banco (Open Finance, via Meu Pluggy) todo dia às 8h30 de São Paulo.
+# Lê o extrato do banco (Open Finance, via Pluggy Passport) todo dia às 8h30 de São Paulo.
 # A função grava na área de espera of_staging; nada vai para os lançamentos.
-# Se a leitura falhar (autorização vencida, banco fora, zero contas), a função
-# responde erro, este job falha e o GitHub avisa por e-mail. Sem --retry de
-# propósito: o curl repete em 503 e a nova chamada cairia na trava de 1 hora.
+# Se a leitura falhar (autorização vencida, banco fora, conta em uso que voltou
+# vazia, leitura inteira vazia), a função responde 503, este job falha e o
+# GitHub avisa por e-mail. Sem --retry de propósito: o curl repete em 503 e a
+# nova chamada cairia na trava de 1 hora.
+# OF_SYNC_TOKEN: segredo do repositório (Settings → Secrets → Actions), o mesmo
+# valor do segredo de mesmo nome no Supabase. Nunca escrito aqui.
 name: openfinance
 on:
   schedule:
@@ -13,4 +16,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Ler o extrato do banco
-        run: curl -fsS -X POST https://tggtktjblunlbsjbhlls.supabase.co/functions/v1/sync-openfinance
+        env:
+          OF_SYNC_TOKEN: ${{ secrets.OF_SYNC_TOKEN }}
+        run: |
+          test -n "$OF_SYNC_TOKEN" || { echo "falta o segredo OF_SYNC_TOKEN no repositório"; exit 1; }
+          curl -fsS -X POST -H "x-jr-token: $OF_SYNC_TOKEN" https://tggtktjblunlbsjbhlls.supabase.co/functions/v1/sync-openfinance
