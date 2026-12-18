@@ -2,6 +2,28 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-18 (noite, 2) — Duet: Open Finance, FASE D (Wise) — desenho lido, NÃO construído
+
+Nada publicado. O documento das fases ganhou a seção "criar a conta em euro já".
+Antes de construir, três pontos não fecham (detalhe para o Claude do chat em
+`fase-d-lacunas-18-dez.md`, na pasta do Open Finance do canal):
+
+- **Já existe a conta `wise`**, tipo internacional, ativa, com lançamentos desde
+  2022 em reais. O Fluxo de Caixa soma tipo internacional no total operacional e
+  no piso. O documento não diz o que acontece com ela (vira Wise BRL? encerra por
+  reclassificação?).
+- **Lançamentos em euro**: relatórios por categoria, IR e Dashboard somam valor de
+  lançamento de todas as contas; sem regra, euro entra como reais. Transferência
+  real→euro tem pernas de valores diferentes.
+- **Fonte da cotação do dia** (PTAX? fim de semana? aviso sem cotação).
+
+### Para o Claude (chat) revisar
+- Fechar os três pontos acima. A coluna de moeda em `contas` (padrão BRL, sem
+  grant novo) é o primeiro passo quando fechar.
+
+### Aberto
+- Saldo de partida em euro e data: passo do Roberto, lido no app da Wise.
+
 ## 2026-12-18 (noite) — Duet: Holerite manda o VA/VR para Despesas do Trabalho (lancamentos.html v2026.12.18-a)
 
 **Feito**
