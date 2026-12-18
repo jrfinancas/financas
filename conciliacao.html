@@ -226,7 +226,7 @@ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6
 const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json','Prefer':'return=representation'};
-const APP_VERSION='v2026.12.18-b';
+const APP_VERSION='v2026.12.18-c';
 
 // mesmo sbGet paginado das outras telas (teto de 1000 linhas da API)
 async function sbGet(t, q='') {
@@ -1585,7 +1585,10 @@ async function lancarConfirma(){
 const OF_AVISO_DIAS = 30;   // com data de vencimento do banco: avisar com um mes de folga
 const OF_AVISO_MESES = 11; // sem ela: avisar 11 meses depois do inicio da autorizacao
 const OF_JANELA = 90;       // mesmo alcance do extrato do Santander
-const OF_RENOVA = 'A renovação é manual: em https://passport.pluggy.ai, entre na Wallet e renove a conexão do Santander.';
+// Varias conexoes (fase A, 18/12): Santander e as duas da XP. Cada conexao tem
+// a sua leitura em of_leituras (item_id), o seu estado e a sua autorizacao.
+function ofRenova(banco){ return 'A renovação é manual: em https://passport.pluggy.ai, entre na Wallet e renove a conexão ' +
+  (banco ? 'do ' + esc(banco) : 'deste banco') + '.'; }
 
 function ofDia(ts){ return ts ? String(ts).slice(0,10) : null; }
 function ofMenosDias(iso, n){
@@ -1618,10 +1621,38 @@ function ofIdade(leit){
 function ofErro(t){ return '<span style="color:var(--red)">' + t + '</span>'; }
 function ofAviso(t){ return '<span style="color:var(--yellow)">' + t + '</span>'; }
 const OF_SUBTIPO = { CHECKING_ACCOUNT: 'Conta corrente', SAVINGS_ACCOUNT: 'Poupança' };
-// As tres contas do banco tem o mesmo nome: o que distingue e o tipo e o final do numero.
+// Nome curto da instituicao, a partir do nome que o banco da a conta.
+function ofBanco(c){
+  const n = (c && c.nome) || '';
+  if (/santander/i.test(n)) return 'Santander';
+  if (/\bxp\b/i.test(n)) return 'XP';
+  return n.replace(/^banco\s+/i, '').split(/\s+/).slice(0, 2).join(' ');
+}
+// Banco da conexao: o nome da primeira conta bancaria dela.
+function ofBancoDoItem(contas, item){
+  const c = (contas || []).find(x => x.item_id === item && x.tipo === 'BANK') || (contas || []).find(x => x.item_id === item);
+  return c ? ofBanco(c) : '';
+}
+// As tres contas do Santander tem o mesmo nome: o que distingue e o tipo e o
+// final do numero; com mais de um banco, o banco vem na frente.
 function ofRotulo(c){
-  return (OF_SUBTIPO[c.subtipo] || c.nome || 'Conta') + (c.final ? ' · final ' + c.final : '') +
+  const b = ofBanco(c);
+  return (b ? b + ' · ' : '') + (OF_SUBTIPO[c.subtipo] || c.nome || 'Conta') + (c.final ? ' · final ' + c.final : '') +
          (c.inativa ? ' · parada' : '');
+}
+// A leitura diaria grava uma linha por conexao. A ultima execucao e o grupo de
+// linhas gravadas junto da mais recente (mesma chamada, minutos de diferenca):
+// conexao que saiu da configuracao nao aparece mais como aviso eterno.
+function ofUltimasPorItem(leits){
+  if (!leits.length) return [];
+  const topo = Date.parse(leits[0].em), vistos = new Set(), out = [];
+  for (const l of leits) {
+    if (topo - Date.parse(l.em) > 30 * 60000) break;
+    const k = l.item_id || '';
+    if (vistos.has(k)) continue;
+    vistos.add(k); out.push(l);
+  }
+  return out;
 }
 
 // A autorizacao do Open Finance dura 12 meses e a renovacao e manual. Passou,
@@ -1629,12 +1660,14 @@ function ofRotulo(c){
 // consent_expira_em nulo; entao vale a data de inicio gravada pela leitura
 // (autorizacao_desde) e o aviso abre com 11 meses. Se um dia o banco mandar
 // a data de vencimento, ela tem prioridade.
-function ofVencimento(leit){
+function ofVencimento(leit, banco){
+  const OF_RENOVA = ofRenova(banco);
+  const quem = banco ? ' (' + esc(banco) + ')' : '';
   const v = leit && leit.consent_expira_em;
   if (v) {
     const dias = Math.floor((Date.parse(v) - Date.now()) / 86400000);
-    if (dias < 0) return '<div class="usub">' + ofErro('A autorização do Open Finance venceu em ' + fmtDA(ofDia(v)) + '. ' + OF_RENOVA) + '</div>';
-    if (dias <= OF_AVISO_DIAS) return '<div class="usub">' + ofAviso('A autorização do Open Finance vence em ' + fmtDA(ofDia(v)) +
+    if (dias < 0) return '<div class="usub">' + ofErro('A autorização do Open Finance' + quem + ' venceu em ' + fmtDA(ofDia(v)) + '. ' + OF_RENOVA) + '</div>';
+    if (dias <= OF_AVISO_DIAS) return '<div class="usub">' + ofAviso('A autorização do Open Finance' + quem + ' vence em ' + fmtDA(ofDia(v)) +
       ' (' + dias + ' dia' + (dias === 1 ? '' : 's') + '). ' + OF_RENOVA) + '</div>';
     return '';
   }
@@ -1642,9 +1675,9 @@ function ofVencimento(leit){
   if (!ini) return '';
   const hoje = ofHoje(), aviso = ofMaisMeses(ini, OF_AVISO_MESES), fim = ofMaisMeses(ini, 12);
   if (hoje < aviso) return '';
-  if (hoje >= fim) return '<div class="usub">' + ofErro('A autorização do Open Finance foi dada em ' + fmtDA(ini) +
+  if (hoje >= fim) return '<div class="usub">' + ofErro('A autorização do Open Finance' + quem + ' foi dada em ' + fmtDA(ini) +
     ' e dura 12 meses: provavelmente venceu em ' + fmtDA(fim) + '. ' + OF_RENOVA) + '</div>';
-  return '<div class="usub">' + ofAviso('A autorização do Open Finance foi dada em ' + fmtDA(ini) +
+  return '<div class="usub">' + ofAviso('A autorização do Open Finance' + quem + ' foi dada em ' + fmtDA(ini) +
     ' e vence por volta de ' + fmtDA(fim) + ' (12 meses). ' + OF_RENOVA) + '</div>';
 }
 
@@ -1652,15 +1685,23 @@ function ofVencimento(leit){
 // Silencioso se as tabelas ainda nao existem.
 async function ofAvisoInicial(){
   try{
-    const [leit] = await sbGet('of_leituras','order=em.desc&limit=1');
-    if (!leit) return;
-    let h = ofVencimento(leit);
-    const id0 = ofIdade(leit);
-    if (leit.ok && id0.dias > OF_IDADE_AVISO)
-      h = '<div class="usub">' + ofAviso('A última leitura do banco é de ' + fmtDA(id0.dia) + ' (' + id0.dias +
-        ' dias atrás). A leitura diária pode ter parado.') + '</div>' + h;
-    if (!leit.ok) h = '<div class="usub">' + ofAviso('A última leitura do banco falhou em ' + fmtDA(ofDia(leit.em)) +
-      ': ' + esc(leit.motivo || 'sem motivo') + '.') + '</div>' + h;
+    const leits = await sbGet('of_leituras','order=em.desc&limit=50');
+    if (!leits.length) return;
+    let contas = [];
+    try{ contas = await sbGet('of_contas','order=account_id.asc&limit=1000'); }catch(e){ /* sem nomes: avisa sem o banco */ }
+    let h = '';
+    for (const leit of ofUltimasPorItem(leits)) {
+      const banco = ofBancoDoItem(contas, leit.item_id);
+      const de = banco ? ' (' + esc(banco) + ')' : '';
+      let x = ofVencimento(leit, banco);
+      const id0 = ofIdade(leit);
+      if (leit.ok && id0.dias > OF_IDADE_AVISO)
+        x = '<div class="usub">' + ofAviso('A última leitura do banco' + de + ' é de ' + fmtDA(id0.dia) + ' (' + id0.dias +
+          ' dias atrás). A leitura diária pode ter parado.') + '</div>' + x;
+      if (!leit.ok) x = '<div class="usub">' + ofAviso('A última leitura do banco' + de + ' falhou em ' + fmtDA(ofDia(leit.em)) +
+        ': ' + esc(leit.motivo || 'sem motivo') + '.') + '</div>' + x;
+      h += x;
+    }
     document.getElementById('ofInfo').innerHTML = h;
   }catch(e){ /* tabelas do Open Finance ainda nao publicadas */ }
 }
@@ -1693,27 +1734,9 @@ async function carregarDoBanco(){
   try{
     CONTA = CONTAS.find(c => c.id === document.getElementById('cConta').value);
     if (!CONTA) { info.innerHTML = ofErro('Escolha a conta primeiro.'); return; }
-    const [leit] = await sbGet('of_leituras','order=em.desc&limit=1');
-    if (!leit) { info.innerHTML = ofErro('A leitura do banco ainda não rodou nenhuma vez. Use o CSV.'); return; }
-    const venc = ofVencimento(leit);
-    if (!leit.ok) {
-      info.innerHTML = ofErro('A última leitura do banco falhou em ' + fmtDA(ofDia(leit.em)) + ': ' +
-        esc(leit.motivo || 'sem motivo') + '. Não uso o que estiver guardado como extrato completo; use o CSV.') + venc;
-      return;
-    }
-    const idade = ofIdade(leit);
-    if (idade.dias > OF_IDADE_RECUSA) {
-      info.innerHTML = ofErro('A última leitura do banco é de ' + fmtDA(idade.dia) + ', há ' + idade.dias +
-        ' dias. A leitura diária parou; o extrato guardado terminaria nessa data com cara de completo. Use o CSV.') + venc;
-      return;
-    }
-    const avisoIdade = idade.dias > OF_IDADE_AVISO
-      ? '<div class="usub">' + ofAviso('Atenção: a última leitura do banco é de ' + fmtDA(idade.dia) + ' (' + idade.dias +
-        ' dias atrás). O extrato termina nessa data; o que entrou depois não aparece.') + '</div>'
-      : '';
     // limit <= 1000: o sbGet vai direto e nao acrescenta ',id.asc' (of_contas nao tem coluna id)
     const contas = await sbGet('of_contas','order=account_id.asc&limit=1000');
-    if (!contas.length) { info.innerHTML = ofErro('Nenhuma conta do banco chegou pela Pluggy.') + venc; return; }
+    if (!contas.length) { info.innerHTML = ofErro('Nenhuma conta do banco chegou pela Pluggy. Use o CSV.'); return; }
     const oc = contas.find(c => c.conta_app === CONTA.id);
     if (!oc) {
       // primeira vez: dizer qual conta do banco e esta conta do app
@@ -1723,10 +1746,31 @@ async function carregarDoBanco(){
         ? 'Qual conta do banco é a <b>' + esc(CONTA.nome || CONTA.id) + '</b>? ' +
           '<select class="fs" id="ofSel" style="width:auto;display:inline-block">' +
           livres.map(c => `<option value="${esc(c.account_id)}">${esc(ofRotulo(c))}</option>`).join('') +
-          '</select> <button class="bclear" onclick="ofEscolhe()">Usar esta</button>' + venc
-        : ofErro('Todas as contas do banco já estão ligadas a outras contas do app.') + venc;
+          '</select> <button class="bclear" onclick="ofEscolhe()">Usar esta</button>'
+        : ofErro('Todas as contas do banco já estão ligadas a outras contas do app.');
       return;
     }
+    // a leitura que vale e a da conexao desta conta: outra conexao com problema
+    // nao impede esta, e a desta com problema impede so esta
+    const banco = ofBanco(oc);
+    const [leit] = await sbGet('of_leituras','item_id=eq.' + encodeURIComponent(oc.item_id) + '&order=em.desc&limit=1');
+    if (!leit) { info.innerHTML = ofErro('A leitura do banco (' + esc(banco) + ') ainda não rodou nenhuma vez. Use o CSV.'); return; }
+    const venc = ofVencimento(leit, banco);
+    if (!leit.ok) {
+      info.innerHTML = ofErro('A última leitura do banco (' + esc(banco) + ') falhou em ' + fmtDA(ofDia(leit.em)) + ': ' +
+        esc(leit.motivo || 'sem motivo') + '. Não uso o que estiver guardado como extrato completo; use o CSV.') + venc;
+      return;
+    }
+    const idade = ofIdade(leit);
+    if (idade.dias > OF_IDADE_RECUSA) {
+      info.innerHTML = ofErro('A última leitura do banco (' + esc(banco) + ') é de ' + fmtDA(idade.dia) + ', há ' + idade.dias +
+        ' dias. A leitura diária parou; o extrato guardado terminaria nessa data com cara de completo. Use o CSV.') + venc;
+      return;
+    }
+    const avisoIdade = idade.dias > OF_IDADE_AVISO
+      ? '<div class="usub">' + ofAviso('Atenção: a última leitura do banco é de ' + fmtDA(idade.dia) + ' (' + idade.dias +
+        ' dias atrás). O extrato termina nessa data; o que entrou depois não aparece.') + '</div>'
+      : '';
     if ((leit.zeradas || '').split(',').includes(oc.account_id)) {
       info.innerHTML = ofErro('Na última leitura o banco devolveu zero transações para ' + esc(ofRotulo(oc)) +
         '. Não trato isso como período sem movimento; use o CSV.') + venc;

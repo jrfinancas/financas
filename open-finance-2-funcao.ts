@@ -1,5 +1,5 @@
 // ============================================================
-// Finanças JR · Edge Function `sync-openfinance` · v2026.12.18-b
+// Finanças JR · Edge Function `sync-openfinance` · v2026.12.18-c
 //
 // Lê o extrato do banco na Pluggy (Pluggy Passport) e grava na área de
 // espera `of_staging`. Nada vai para `transactions`: quem casa e quem lança
@@ -7,7 +7,8 @@
 // fase 2: claude/open-finance-fase-2.md (17/12).
 //
 // Segredos (Supabase → Edge Functions → Secrets; NUNCA no repositório):
-//   PLUGGY_CLIENT_ID, PLUGGY_CLIENT_SECRET, PLUGGY_ITEM_ID, OF_SYNC_TOKEN
+//   PLUGGY_CLIENT_ID, PLUGGY_CLIENT_SECRET, OF_SYNC_TOKEN e as conexões:
+//   PLUGGY_ITEM_IDS (lista, fase A de 18/12) ou PLUGGY_ITEM_ID (uma só, antes)
 // SUPABASE_URL e SUPABASE_SERVICE_ROLE_KEY o Supabase já injeta.
 //
 // A armadilha do desenho: quando a autorização vence, a Pluggy responde
@@ -31,9 +32,9 @@
 // Usa Deno.serve nativo: import de deno.land/std quebra o boot.
 // ============================================================
 
-export const VERSAO = 'v2026.12.18-b';
+export const VERSAO = 'v2026.12.18-c';
 export const PLUGGY = 'https://api.pluggy.ai';
-export const RENOVAR = 'renove em https://passport.pluggy.ai, na Wallet, na conexão do Santander';
+export const RENOVAR = 'renove em https://passport.pluggy.ai, na Wallet, na conexão deste banco';
 const VENCIDA = ['USER_AUTHORIZATION_EXPIRED', 'CONSENT_EXPIRED'];
 export const JANELA_DIAS = 100;      // a Conciliação usa 90 dias; 10 de folga
 export const INTERVALO_MIN = 60;     // trava contra disparo repetido
@@ -223,6 +224,19 @@ function resposta(status, obj) {
   });
 }
 
+// Lista de conexões (fase A, 18/12): PLUGGY_ITEM_IDS com os identificadores
+// separados por vírgula, espaço ou quebra de linha; se não existir, vale o
+// PLUGGY_ITEM_ID único de antes. Repetidos e vazios saem.
+export function listaItens(env) {
+  const bruto = env('PLUGGY_ITEM_IDS') || env('PLUGGY_ITEM_ID') || '';
+  const vistos = [];
+  for (const p of String(bruto).split(/[\s,;]+/)) {
+    const id = p.trim();
+    if (id && /^[A-Za-z0-9_-]{1,80}$/.test(id) && !vistos.includes(id)) vistos.push(id);
+  }
+  return vistos;
+}
+
 export async function trata(req, env = (k) => Deno.env.get(k), chamaPluggy = pluggy, chamaBanco = fetch) {
   // só POST: GET deixaria rastreador e pré-visualização de link dispararem leitura
   if (req.method !== 'POST') return resposta(405, { ok: false });
@@ -234,7 +248,7 @@ export async function trata(req, env = (k) => Deno.env.get(k), chamaPluggy = plu
   const SR = env('SUPABASE_SERVICE_ROLE_KEY');
   const CID = env('PLUGGY_CLIENT_ID');
   const CSE = env('PLUGGY_CLIENT_SECRET');
-  const ITEM = env('PLUGGY_ITEM_ID');
+  const ITENS = listaItens(env);
   if (!SB || !SR) return resposta(500, { ok: false, motivo: 'função sem acesso ao banco' });
   const H = { apikey: SR, Authorization: 'Bearer ' + SR, 'Content-Type': 'application/json' };
 
@@ -244,60 +258,99 @@ export async function trata(req, env = (k) => Deno.env.get(k), chamaPluggy = plu
     const txt = await r.text();             // return=minimal devolve 201 sem corpo
     return txt ? JSON.parse(txt) : null;
   };
-  let ancora = null;                        // carregada em toda linha de of_leituras
   const registra = (l) => sb('of_leituras', {
     method: 'POST', headers: { Prefer: 'return=minimal' },
-    body: JSON.stringify({ versao: VERSAO, item_id: ITEM || null, autorizacao_desde: ancora, ...l }),
+    body: JSON.stringify({ versao: VERSAO, ...l }),
   });
 
   // trava contra disparo repetido (inclui tentativas que falharam)
   // (e devolve o resultado dela: falha recente continua sendo falha, para o
-  // workflow não ficar verde por ter batido na trava)
-  const ult = await sb('of_leituras?select=em,ok,motivo&order=em.desc&limit=1');
-  if (ult && ult.length && Date.now() - Date.parse(ult[0].em) < INTERVALO_MIN * 60000)
-    return ult[0].ok ? resposta(200, { ok: true, pulado: true, versao: VERSAO })
-                     : resposta(503, { ok: false, pulado: true, motivo: ult[0].motivo, versao: VERSAO });
-
-  // âncora anterior, e se houve vencimento registrado depois dela
-  const [ant] = (await sb('of_leituras?select=em,item_id,autorizacao_desde&autorizacao_desde=not.is.null&order=em.desc&limit=1')) || [];
-  let renovou = false;
-  if (ant) {
-    const venc = await sb('of_leituras?select=em&em=gt.' + encodeURIComponent(ant.em) +
-                          '&erro_codigo=in.(' + VENCIDA.join(',') + ')&limit=1');
-    renovou = !!(venc && venc.length);
+  // workflow não ficar verde por ter batido na trava). Com várias conexões,
+  // a execução grava uma linha por conexão; a trava olha as linhas da última
+  // execução (as dos últimos INTERVALO_MIN minutos) e só fica verde se todas
+  // deram certo.
+  const recentes = await sb('of_leituras?select=em,ok,motivo&em=gte.' +
+    encodeURIComponent(new Date(Date.now() - INTERVALO_MIN * 60000).toISOString()) + '&order=em.desc&limit=50');
+  if (recentes && recentes.length) {
+    const ruins = recentes.filter(r => !r.ok);
+    return ruins.length ? resposta(503, { ok: false, pulado: true, motivo: ruins[0].motivo, versao: VERSAO })
+                        : resposta(200, { ok: true, pulado: true, versao: VERSAO });
   }
-  const base = { anterior: ant ? ant.autorizacao_desde : null, mesmoItem: !!ant && ant.item_id === ITEM,
-                 renovou, hoje: diaSP(new Date().toISOString()) };
-  ancora = escolheAncora({ ...base, ok: false });
 
-  if (!CID || !CSE || !ITEM) {
-    await registra({ ok: false, motivo: 'faltam os segredos da Pluggy no Supabase' });
+  if (!CID || !CSE || !ITENS.length) {
+    await registra({ ok: false, item_id: ITENS[0] || null, motivo: 'faltam os segredos da Pluggy no Supabase' });
     return resposta(503, { ok: false, motivo: 'faltam os segredos da Pluggy no Supabase' });
   }
 
-  let item = null;
+  // Uma chave de acesso para todas as conexões. Se ela falhar, nenhuma
+  // conexão é lida, e cada uma registra a falha (a tela olha conexão a conexão).
+  let apiKey = null, erroAuth = null;
   try {
     const auth = await chamaPluggy('/auth', null, { method: 'POST', body: JSON.stringify({ clientId: CID, clientSecret: CSE }) });
-    const apiKey = auth && auth.apiKey;
+    apiKey = auth && auth.apiKey;
     if (!apiKey) throw new Error('a Pluggy não devolveu a chave de acesso');
+  } catch (e) { erroAuth = String(e && e.message || e).slice(0, 200); }
 
-    item = await chamaPluggy('/items/' + encodeURIComponent(ITEM), apiKey);
+  // Cada conexão por si: estado, âncora e contas próprios. Uma conexão com
+  // problema registra a falha dela e as outras seguem sendo lidas (fase A).
+  const resultados = [];
+  for (const ITEM of ITENS) {
+    resultados.push(await leItem(ITEM, { apiKey, erroAuth, sb, registra, chamaPluggy }));
+  }
+  const ok = resultados.every(r => r.ok);
+  return resposta(ok ? 200 : 503, {
+    ok, versao: VERSAO,
+    conexoes: resultados.length, conexoes_com_falha: resultados.filter(r => !r.ok).length,
+    contas: resultados.reduce((s, r) => s + (r.contas || 0), 0),
+    transacoes: resultados.reduce((s, r) => s + (r.transacoes || 0), 0),
+    zeradas: resultados.reduce((s, r) => s + (r.zeradas || 0), 0),
+    paradas: resultados.reduce((s, r) => s + (r.paradas || 0), 0),
+  });
+}
+
+// Lê uma conexão (item da Pluggy). Nunca lança: qualquer erro vira uma linha
+// de of_leituras com ok = false para esta conexão, e a função segue para a próxima.
+export async function leItem(ITEM, { apiKey, erroAuth, sb, registra, chamaPluggy }) {
+  const qi = encodeURIComponent(ITEM);
+  let ancora = null;                        // carregada em toda linha de of_leituras desta conexão
+  const reg = (l) => registra({ item_id: ITEM, autorizacao_desde: ancora, ...l });
+  let item = null;
+  try {
+    // âncora anterior desta conexão, e se houve vencimento registrado depois dela
+    const [ant] = (await sb('of_leituras?select=em,item_id,autorizacao_desde&item_id=eq.' + qi +
+                            '&autorizacao_desde=not.is.null&order=em.desc&limit=1')) || [];
+    let renovou = false;
+    if (ant) {
+      const venc = await sb('of_leituras?select=em&item_id=eq.' + qi + '&em=gt.' + encodeURIComponent(ant.em) +
+                            '&erro_codigo=in.(' + VENCIDA.join(',') + ')&limit=1');
+      renovou = !!(venc && venc.length);
+    }
+    const base = { anterior: ant ? ant.autorizacao_desde : null, mesmoItem: !!ant,
+                   renovou, hoje: diaSP(new Date().toISOString()) };
+    ancora = escolheAncora({ ...base, ok: false });
+
+    if (!apiKey) {
+      await reg({ ok: false, motivo: erroAuth || 'a Pluggy não devolveu a chave de acesso' });
+      return { ok: false };
+    }
+
+    item = await chamaPluggy('/items/' + qi, apiKey);
     const av = avaliaItem(item);
     const comum = { item_status: av.status, consent_expira_em: av.consent_expira_em, item_atualizado_em: av.item_atualizado_em };
     if (!av.ok) {
       // vencimento: a âncora antiga deixa de valer (a próxima leitura boa abre outra)
       if (VENCIDA.includes(av.erro_codigo)) ancora = null;
-      await registra({ ok: false, ...comum, erro_codigo: av.erro_codigo, motivo: av.motivo });
-      return resposta(503, { ok: false, motivo: av.motivo, versao: VERSAO });
+      await reg({ ok: false, ...comum, erro_codigo: av.erro_codigo, motivo: av.motivo });
+      return { ok: false };
     }
 
     const agora = new Date().toISOString();
-    const contas = await chamaPluggy('/accounts?itemId=' + encodeURIComponent(ITEM), apiKey);
+    const contas = await chamaPluggy('/accounts?itemId=' + qi, apiKey);
     const lista = (contas && Array.isArray(contas.results)) ? contas.results : [];
     const bancos = lista.filter(a => a && a.type === 'BANK' && a.id);
     if (!bancos.length) {
-      await registra({ ok: false, ...comum, motivo: 'a Pluggy devolveu zero contas bancárias com o item saudável', contas: lista.length });
-      return resposta(503, { ok: false, motivo: 'zero contas bancárias', versao: VERSAO });
+      await reg({ ok: false, ...comum, motivo: 'a Pluggy devolveu zero contas bancárias com o item saudável', contas: lista.length });
+      return { ok: false, contas: lista.length };
     }
 
     // conta: upsert só das colunas da Pluggy; conta_app e inativa (escolhas) ficam intactas
@@ -305,7 +358,7 @@ export async function trata(req, env = (k) => Deno.env.get(k), chamaPluggy = plu
       method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
       body: JSON.stringify(lista.map(a => linhaConta(a, ITEM, agora)).filter(c => c.account_id)),
     });
-    const marcas = await sb('of_contas?select=account_id,inativa&item_id=eq.' + encodeURIComponent(ITEM) + '&limit=1000') || [];
+    const marcas = await sb('of_contas?select=account_id,inativa&item_id=eq.' + qi + '&limit=1000') || [];
     const inativa = new Set(marcas.filter(m => m.inativa).map(m => m.account_id));
 
     const desde = dataDe(JANELA_DIAS);
@@ -327,10 +380,11 @@ export async function trata(req, env = (k) => Deno.env.get(k), chamaPluggy = plu
     }
 
     // leitura inteiramente vazia, ou conta em uso vazia: é a autorização
-    // vencida com 200 e lista vazia. Nunca "período sem movimento".
+    // vencida com 200 e lista vazia. Nunca "período sem movimento" (regra 5,
+    // por conexão).
     const ok = total > 0 && zeradas.length === 0;
     if (ok) {
-      const [velha] = ant ? [] : (await sb('of_leituras?select=em&ok=is.true&item_id=eq.' + encodeURIComponent(ITEM) +
+      const [velha] = ant ? [] : (await sb('of_leituras?select=em&ok=is.true&item_id=eq.' + qi +
                                          '&order=em.asc&limit=1')) || [];
       ancora = escolheAncora({ ...base, ok: true, maisAntigaOk: velha ? velha.em : null, itemCriado: item && item.createdAt });
     }
@@ -340,16 +394,15 @@ export async function trata(req, env = (k) => Deno.env.get(k), chamaPluggy = plu
     if (vencidas.length) partes.push(vencidas.length + ' conta(s) marcada(s) como parada(s) passaram a ter saldo ou movimento: a marca não vale mais');
     if (!ok && !vencidas.length) partes.push('pode ser a autorização vencida (' + RENOVAR + ')');
     if (ok && paradas.length) partes.push(paradas.length + ' conta parada conhecida, sem saldo, ignorada');
-    await registra({ ok, ...comum, contas: lista.length, transacoes: total,
-                     zeradas: zeradas.length ? zeradas.join(',') : null,
-                     motivo: partes.length ? partes.join('; ') : null });
-    return resposta(ok ? 200 : 503, { ok, contas: lista.length, transacoes: total, zeradas: zeradas.length,
-                                     paradas: paradas.length, versao: VERSAO });
+    await reg({ ok, ...comum, contas: lista.length, transacoes: total,
+                zeradas: zeradas.length ? zeradas.join(',') : null,
+                motivo: partes.length ? partes.join('; ') : null });
+    return { ok, contas: lista.length, transacoes: total, zeradas: zeradas.length, paradas: paradas.length };
   } catch (e) {
     // a mensagem nunca carrega segredo: só caminho e código HTTP
     const motivo = String(e && e.message || e).slice(0, 200);
-    try { await registra({ ok: false, item_status: item && item.status || null, motivo }); } catch (_) { /* nada */ }
-    return resposta(502, { ok: false, motivo, versao: VERSAO });
+    try { await reg({ ok: false, item_status: item && item.status || null, motivo }); } catch (_) { /* nada */ }
+    return { ok: false };
   }
 }
 

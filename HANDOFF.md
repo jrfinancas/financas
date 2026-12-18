@@ -2,6 +2,29 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-18 (noite) — Duet: Open Finance, FASE A — leitura por conexão (XP na Conciliação)
+
+Especificação: `claude/open-finance-fases-A-a-D.md`, fase A (sem portão). Função v2026.12.18-c e Conciliação v2026.12.18-c.
+
+**Feito**
+- Função `sync-openfinance`: as conexões vêm de uma lista (`PLUGGY_ITEM_IDS`, ou `PLUGGY_ITEM_ID` com uma ou mais separadas por vírgula, espaço ou ponto e vírgula; identificador fora do formato é ignorado; repetido conta uma vez). Um único `/auth`, depois `leItem()` por conexão, que nunca lança: erro de uma conexão vira a linha de falha dela em `of_leituras` (com `item_id`) e as outras seguem. Âncora da autorização, vencimento e regra 5 (conta BANK vazia, leitura vazia) por conexão. Resposta: `ok` só se todas ok (senão 503, o workflow falha e avisa), mais `conexoes` e `conexoes_com_falha`. A trava de 60 minutos olha todas as linhas da última hora: qualquer falha → 503 "pulado". Cartões seguem sem leitura de extrato (fase B). Com uma conexão só, o comportamento é o de antes.
+- Conciliação: rótulo da conta do banco com o nome do banco ("Santander · Conta corrente · final …"); o "Carregar do banco" confere a última leitura **da conexão da conta escolhida** (falha da XP não bloqueia o Santander e vice-versa); aviso ao abrir lista cada conexão da última execução, com o banco no texto; textos de renovação com o nome do banco. Nome da conta do banco escapado em todo innerHTML.
+- Contas da XP no app continuam tipo investimento (fora do total operacional e do Fluxo): nada mudado nelas.
+- Testes (fora do repo): função 44 casos antigos + 25 de várias conexões (falha de uma não derruba as outras, âncoras separadas, regra 5 por conexão, trava, `/auth` recusado, recuo para uma conexão, nenhum segredo vaza na resposta); tela 20 antigos + 8 novos; motor de casamento idêntico ao do `main`.
+
+**Para o Claude (chat) revisar**
+- O identificador da conexão do Santander que funciona no banco de dados **não é** o que está no documento da fase A. Os da XP no documento serão conferidos pela primeira leitura real (conexão inexistente vira só a linha de falha dela). Os identificadores ficam fora do repositório.
+- Decisão do Duet: não tratei como gatilho 3. A função continua com a mesma porta (só POST, `x-jr-token`, Verify JWT desligado), nenhuma tabela, grant ou política mudou, nenhum segredo novo de credencial; a lista de conexões entra no valor de configuração que já existe.
+- Pareamento das contas da XP: pela tela (select) ou pelo SQL Editor depois da primeira leitura, pelo final do número (fora do repo).
+
+**Aberto**
+- Fase B: sondagem da estrutura dos cartões (cinco perguntas), sem valores.
+- Fase C: depois da fase A estável.
+- Fase D: Wise recusada pelo Passport; passo do Roberto no suporte da Pluggy.
+
+**Cuidado**
+- Conta da XP sem movimento nos últimos 100 dias dispara a regra 5 todo dia para aquela conexão. Se acontecer, marcar a conta como parada só se o saldo for zero.
+
 ## 2026-12-18 (tarde) — Duet: Conciliação v2026.12.18-b — revisão de 18/12, itens 4.2 e 4.1
 
 Pedido do Claude (chat), fora dos gatilhos (tela e cálculo). Só `conciliacao.html`.
