@@ -1,5 +1,5 @@
 // ============================================================
-// Finanças JR · Edge Function `sync-openfinance` · v2026.12.18-d
+// Finanças JR · Edge Function `sync-openfinance` · v2026.12.18-e
 //
 // Lê o extrato do banco na Pluggy (Pluggy Passport) e grava na área de
 // espera `of_staging`. Nada vai para `transactions`: quem casa e quem lança
@@ -32,7 +32,7 @@
 // Usa Deno.serve nativo: import de deno.land/std quebra o boot.
 // ============================================================
 
-export const VERSAO = 'v2026.12.18-d';
+export const VERSAO = 'v2026.12.18-e';
 export const PLUGGY = 'https://api.pluggy.ai';
 export const RENOVAR = 'renove em https://passport.pluggy.ai, na Wallet, na conexão deste banco';
 const VENCIDA = ['USER_AUTHORIZATION_EXPIRED', 'CONSENT_EXPIRED'];
@@ -448,6 +448,9 @@ export function estatCartao(txs) {
     campos: uniaoFormas(txs), campos_metadata: uniaoFormas(txs.map(t => t.creditCardMetadata).filter(Boolean)),
     parceladas: 0, parc_data_igual_compra: 0, parc_data_diferente: 0, parc_sem_compra: 0,
     avista_data_igual_compra: 0, avista_data_diferente: 0, avista_sem_compra: 0,
+    avista_data_igual_hora_transacao: 0, avista_data_igual_lancamento_fatura: 0,
+    parc_data_igual_hora_transacao: 0, parc_data_igual_lancamento_fatura: 0,
+    pendentes_sem_billId: 0,
     parc_meses_menos_parcela: {}, grupos_tamanho: {}, grupos_tamanho_igual_total: 0, grupos_parcelas_distintas: 0 };
   const grupos = new Map();
   for (const t of txs) {
@@ -455,16 +458,22 @@ export function estatCartao(txs) {
     const m = t.creditCardMetadata || null;
     if (m) e.com_metadata++;
     if (m && m.billId) e.com_billId++;
+    if (t.status === 'PENDING' && !(m && m.billId)) e.pendentes_sem_billId++;
     const d = dia(t.date), c = dia(m && m.purchaseDate);
+    const hora = dia(m && m.transactionDateTime), lanc = dia(m && m.billPostDate);
     const tot = Number(m && m.totalInstallments) || 0, num = Number(m && m.installmentNumber) || 0;
     if (tot > 1) {
       e.parceladas++;
       if (!c) e.parc_sem_compra++; else if (c === d) e.parc_data_igual_compra++; else e.parc_data_diferente++;
+      if (hora && hora === d) e.parc_data_igual_hora_transacao++;
+      if (lanc && lanc === d) e.parc_data_igual_lancamento_fatura++;
       if (c && d && num) conta1(e.parc_meses_menos_parcela, String(meses(d, c) - (num - 1)));
       const k = [c, tot, Math.round(Math.abs(Number(t.amount) || 0) * 100), String(t.description || '').trim().toLowerCase()].join('|');
       if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(num);
     } else {
       if (!c) e.avista_sem_compra++; else if (c === d) e.avista_data_igual_compra++; else e.avista_data_diferente++;
+      if (hora && hora === d) e.avista_data_igual_hora_transacao++;
+      if (lanc && lanc === d) e.avista_data_igual_lancamento_fatura++;
     }
   }
   for (const [k, nums] of grupos) {
@@ -495,15 +504,28 @@ async function sonda(tipo, env, chamaPluggy) {
         if (tipo === 'cartoes') {
           cx.cartoes = [];
           for (const a of contas.filter(a => a.type === 'CREDIT')) {
-            const c = { subtipo: a.subtype, campos_conta: forma(a) };
-            try { c.extrato = estatCartao(await lerTransacoes(apiKey, a.id, desde, chamaPluggy)); }
+            const primeiro = !cx.cartoes.length;
+            const c = { cartao: cx.cartoes.length + 1, subtipo: a.subtype };
+            if (primeiro) c.campos_conta = forma(a);
+            let txs = [];
+            try { txs = await lerTransacoes(apiKey, a.id, desde, chamaPluggy); c.extrato = estatCartao(txs); }
             catch (e) { c.extrato_erro = String(e && e.message || e).slice(0, 120); }
+            if (c.extrato && !primeiro) { delete c.extrato.campos; delete c.extrato.campos_metadata; }
             try {
               const b = await chamaPluggy('/bills?accountId=' + encodeURIComponent(a.id), apiKey);
               const bs = (b && b.results) || [];
-              c.faturas = { quantidade: bs.length, campos: uniaoFormas(bs), tem_next: !!(b && b.next), total_paginas: b && b.totalPages };
+              const ids = new Set(bs.map(x => x.id));
+              const ligadas = txs.filter(t => t.creditCardMetadata && t.creditCardMetadata.billId);
+              c.faturas = { quantidade: bs.length, tem_next: !!(b && b.next), total_paginas: b && b.totalPages,
+                transacoes_com_fatura_conhecida: ligadas.filter(t => ids.has(t.creditCardMetadata.billId)).length,
+                transacoes_com_fatura_desconhecida: ligadas.filter(t => !ids.has(t.creditCardMetadata.billId)).length,
+                faturas_sem_transacao: bs.filter(x => !ligadas.some(t => t.creditCardMetadata.billId === x.id)).length };
+              if (primeiro) c.faturas.campos = uniaoFormas(bs);
+              if (primeiro) c.faturas.campos_encargos = uniaoFormas(bs.flatMap(x => x.financeCharges || []));
+              if (primeiro) c.faturas.campos_pagamentos = uniaoFormas(bs.flatMap(x => x.payments || []));
             } catch (e) { c.faturas_erro = String(e && e.message || e).slice(0, 120); }
-            cx.cartoes.push(c);
+            cx.cartoes.push(c.cartao);
+            console.log('SONDA conexao ' + (i + 1) + ' ' + JSON.stringify(c));
           }
         } else {
           const inv = ((await chamaPluggy('/investments?itemId=' + encodeURIComponent(ITENS[i]) + '&pageSize=500', apiKey)) || {}).results || [];
@@ -516,6 +538,8 @@ async function sonda(tipo, env, chamaPluggy) {
           }
           const porTipo = {}; for (const m of amostra) conta1(porTipo, m.type + '/' + (m.movementType || '-'));
           cx.movimentos = { amostra_de: Math.min(5, inv.length), quantidade: amostra.length, por_tipo: porTipo, campos: uniaoFormas(amostra) };
+          console.log('SONDA conexao ' + (i + 1) + ' ' + JSON.stringify(cx));
+          delete cx.investimentos.campos; delete cx.movimentos.campos;
         }
       } catch (e) { cx.erro = String(e && e.message || e).slice(0, 120); }
     }
