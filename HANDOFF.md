@@ -33,8 +33,13 @@ Só forma dos dados; relatório completo na pasta de trabalho do Duet (sondagem-
 5. `/bills` por conta existe: uma fatura por mês com vencimento, fechamento (`billClosingDate`), total, mínimo, encargos e pagamentos; não traz a lista de transações, a ligação é pelo `billId` da transação (todas as ligadas acharam a fatura). Transações PENDING vêm sem `billId` (fatura aberta).
 Outros achados: uma conta de cartão pode ter mais de um número de cartão (titular e adicionais) no extrato; dois dos quatro cartões não têm movimento no ano (um deles tem faturas sem transação). As conexões da XP não têm cartão.
 
+**Segunda leitura (16h15 de SP): verde.** Três conexões, nenhuma com falha, 11 contas, 3 paradas conhecidas. As duas contas da XP pareadas têm leitura boa e linhas na área de espera; a janela de 90 dias não é cortada pela data de partida delas (maio e junho). Conferência do "Carregar do banco" na tela pela consulta equivalente no SQL Editor (a tela pede o PIN do Roberto; o comportamento da tela está nos testes).
+- Para o Claude (chat): a âncora da autorização das duas conexões da XP saiu 18/12/2026 (a data de criação que a Pluggy dá para essas conexões). Se a autorização no banco foi dada antes, o aviso de vencimento de 11 meses virá tarde; dá para corrigir a âncora no SQL Editor com a data certa.
+
 **Aberto**
 - Fase B: esperar a especificação do Claude (chat) a partir da sondagem acima.
+- Fase C: portão é a fase A estável; uma leitura verde só não basta. Sondagem pronta no mesmo modo (`investimentos`), a rodar quando o portão abrir.
+- Fase D, para o Claude (chat): o app não guarda moeda por conta (existe o tipo "Internacional", mas saldo e lançamentos são em real). "Saldo na própria moeda, conversão só ao somar patrimônio" pede um campo novo na tabela de contas e mudança nas telas que somam saldo. A especificação precisa dizer isso antes de criar a conta em euro.
 - Fase C: depois da fase A estável.
 - Fase D: Wise recusada pelo Passport; passo do Roberto no suporte da Pluggy.
 
