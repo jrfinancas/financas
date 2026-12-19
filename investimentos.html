@@ -283,6 +283,7 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
       <button onclick="fecharResgate()" style="background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer">×</button>
     </div>
     <div id="rgNome" style="font-size:12px;color:var(--muted);margin-bottom:14px"></div>
+    <div id="rgEstim" style="display:none;background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.35);border-radius:10px;padding:10px 12px;font-size:12px;line-height:1.6;margin-bottom:14px"></div>
     <div class="fr2">
       <div><label class="fl2">Data</label><input type="date" class="fi2" id="rgData"></div>
       <div><label class="fl2">Tipo</label><select class="fi2" id="rgTipo" onchange="onTipoResg()">
@@ -457,7 +458,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.19-a';
+const APP_VERSION='v2026.12.19-b';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -676,12 +677,12 @@ function renderVenc(hoje){
       +esc(x.a.nome)+(cartNome(x.a.carteira_id)?' <span class="at-sub">· '+esc(cartNome(x.a.carteira_id))+'</span>':'')
       +'<br><span class="venc-l '+x.e.tipo+'">'+esc(textoVenc(x.e))+'</span>'
       +' <span class="at-sub">· R$ '+fmt(x.a.valor_atual)+'</span></span>'
-      +(botao?'<span class="vb" onclick="abrirResgate('+jsa(x.a.id)+')">↩ Registrar resgate</span>':'')
+      +(botao?'<span class="vb" onclick="abrirResgateVenc('+jsa(x.a.id)+')">↩ Resgate proposto</span>':'')
       +'</div>';
   box.className='venc-box '+(venc.length?'forte':'leve');
   box.innerHTML='<div class="venc-tit">'+(venc.length?'⚠ ':'⏳ ')+esc(resumoVenc(venc.length,breve.length))+'</div>'
     +venc.map(x=>item(x,true)).join('')
-    +(venc.length?'<div class="venc-nota">Papel vencido não rende mais: o banco credita o valor na conta. Confira o crédito no extrato e registre o resgate com o valor que entrou.</div>':'')
+    +(venc.length?'<div class="venc-nota">Papel vencido não rende mais: o banco credita o valor na conta. O resgate proposto vem com a data do vencimento e um valor estimado; confira com o extrato antes de registrar.</div>':'')
     +breve.map(x=>item(x,false)).join('');
   box.style.display='block';
 }
@@ -815,7 +816,8 @@ function render(){
             +(a.paga_cupom?' · <span style="color:var(--green)">cupom '+esc(a.periodicidade||'')+'</span>':'')
             +(a.data_compra?' · desde '+fmtDate(a.data_compra):'')
             +'<span class="tag '+(auto&&!a.paga_cupom&&!a.preco_manual?'auto':'man')+'">'+(auto&&!a.paga_cupom&&!a.preco_manual?'auto':'manual')+'</span></div>'
-            +(ev?'<div class="venc-l '+ev.tipo+'">'+(ev.tipo==='vencido'?'⚠ ':'⏳ ')+esc(textoVenc(ev))+'</div>':'')
+            +(ev?'<div class="venc-l '+ev.tipo+'">'+(ev.tipo==='vencido'?'⚠ ':'⏳ ')+esc(textoVenc(ev))
+              +(ev.tipo==='vencido'?' · <span onclick="abrirResgateVenc('+jsa(a.id)+')" style="cursor:pointer;color:var(--accent);font-weight:500">propor resgate</span>':'')+'</div>':'')
             +'</div>'
             +'<div class="at-num"><div>R$ '+fmt(a.valor_atual)+'</div><div class="at-sub">'+(a.quantidade?(+a.quantidade).toLocaleString('pt-BR',{maximumFractionDigits:2}):'')+'</div></div>'
             +'<div class="hide-s">'+celGanho(ganhoPeriodo(a,30))+'</div>'
@@ -1299,6 +1301,8 @@ function abrirResgate(id){
   document.getElementById('rgValor').value=(+_rgAtivo.valor_atual).toFixed(2);
   document.getElementById('rgIR').value='';
   document.getElementById('rgTipo').value='total';
+  _rgEstim=null;
+  const eb=document.getElementById('rgEstim'); if(eb){ eb.style.display='none'; eb.innerHTML=''; }
   ajustaFormResg();
   prepForm().then(()=>{
     const sc=document.getElementById('rgConta');
@@ -1308,7 +1312,68 @@ function abrirResgate(id){
   calcResg();
   document.getElementById('resgModal').style.display='flex';
 }
-function fecharResgate(){ document.getElementById('resgModal').style.display='none'; _rgAtivo=null; }
+function fecharResgate(){ document.getElementById('resgModal').style.display='none'; _rgAtivo=null; _rgEstim=null; }
+
+// ---------- Resgate proposto do papel vencido (vencimento-de-aplicacoes.md, camada 2) ----------
+// Proposta, nao execucao: abre o resgate de sempre com a data do vencimento
+// e um valor ESTIMADO pela remuneracao cadastrada. Nada e gravado ate o
+// Roberto conferir com o extrato e apertar Registrar. O IR fica em branco:
+// estimar imposto aqui seria mexer em IR (gatilho 1); vem do extrato.
+let _rgEstim=null;
+// Ponto de partida da estimativa: o ultimo valor conhecido ATE o vencimento.
+// O valor de hoje nao serve se a atualizacao automatica rodou depois do
+// vencimento (ela continua rendendo o papel); o historico guarda o de antes.
+function baseVenc(a, venc){
+  const h=HIST.filter(x=>x.ativo_id===a.id && x.data<=venc);
+  if(h.length){ const u=h[h.length-1]; return {valor:+u.valor, data:u.data}; }
+  if(a.data_preco && a.data_preco<=venc) return {valor:+a.valor_atual||0, data:a.data_preco};
+  return null;
+}
+// Estimativa no vencimento. Sem taxa (cupom, valor manual, sem indice)
+// fica o ultimo valor conhecido, sem correr.
+function estimaVenc(a, venc, idx){
+  const b=baseVenc(a, venc);
+  if(!b) return {valor:+(+a.valor_atual||0).toFixed(2), base:null, nota:'sem valor conhecido até o vencimento; usado o valor de hoje', corrido:false};
+  const semTaxa = a.paga_cupom || a.preco_manual || a.ticker || !['cdb','lca_lci','cra_cri','debenture','tesouro'].includes(a.tipo);
+  const t = semTaxa? null : taxaRemun(a, idx&&idx.cdiAno, idx&&idx.selic, idx&&idx.ipca);
+  if(!t || b.data>=venc) return {valor:+b.valor.toFixed(2), base:b, nota:(semTaxa?'último valor conhecido, sem correção':(t?'':'sem índice do Banco Central; último valor conhecido')), corrido:false};
+  return {valor:corre(b.valor, b.data, venc, t.taxaAno), base:b, nota:t.nota, corrido:true};
+}
+function textoEstim(a, venc, e){
+  return '<b style="color:var(--yellow)">Valor estimado, não é o valor do banco.</b><br>'
+    +(e.corrido
+      ? 'Calculado pela remuneração cadastrada ('+esc(e.nota)+') a partir de R$ '+fmt(e.base.valor)+' em '+fmtDate(e.base.data)+', até o vencimento em '+fmtDate(venc)+'.'
+      : (e.base? 'Último valor conhecido: R$ '+fmt(e.base.valor)+' em '+fmtDate(e.base.data)+(e.nota?' ('+esc(e.nota)+')':'')+'.' : esc(e.nota)+'.'))
+    +'<br>O definitivo é o que o banco creditou na conta. Confira com o extrato e corrija o valor, o IR retido e a data, se o crédito caiu em outro dia, antes de registrar.';
+}
+async function abrirResgateVenc(id){
+  const a=ATIVOS.find(x=>String(x.id)===String(id)); if(!a) return;
+  const e0=estadoVenc(a, hojeSP());
+  if(!e0 || e0.tipo!=='vencido'){ abrirResgate(id); return; }
+  const venc=e0.data;
+  abrirResgate(id);
+  document.getElementById('rgData').value=venc;
+  const eb=document.getElementById('rgEstim');
+  // 1o: o ultimo valor conhecido ate o vencimento, ja na tela
+  let e=estimaVenc(a, venc, null);
+  const precisaIdx = e.base && e.base.data<venc && !a.paga_cupom && !a.preco_manual && !a.ticker;
+  _rgEstim={id:a.id, valor:e.valor};
+  document.getElementById('rgValor').value=e.valor.toFixed(2);
+  eb.innerHTML= precisaIdx? '<b style="color:var(--yellow)">Calculando a estimativa…</b>' : textoEstim(a, venc, e);
+  eb.style.display='block';
+  calcResg();
+  if(!precisaIdx) return;
+  const [selic,cdiDia,ipca]=await Promise.all([serieBCB(432),serieBCB(12),serieBCB(433)]);
+  if(!_rgAtivo || String(_rgAtivo.id)!==String(a.id)) return;      // fechou ou trocou de ativo
+  const cdiAno = cdiDia!=null ? (Math.pow(1+cdiDia/100,252)-1)*100 : null;
+  const e2=estimaVenc(a, venc, {selic:selic, cdiAno:cdiAno, ipca:ipca});
+  const campo=document.getElementById('rgValor');
+  // so troca o valor se o Roberto ainda nao mexeu nele
+  if(campo.value===_rgEstim.valor.toFixed(2) && document.getElementById('rgTipo').value==='total') campo.value=e2.valor.toFixed(2);
+  _rgEstim.valor=e2.valor;
+  eb.innerHTML=textoEstim(a, venc, e2);
+  calcResg();
+}
 // Reclassificacao (17/dez/26): tira o ativo do modulo sem que o dinheiro
 // saia de lugar nenhum — ex.: a poupanca que passa a ser acompanhada como
 // conta. Baixa o ativo igual ao resgate total, grava o ganho acumulado no
@@ -1326,7 +1391,8 @@ function ajustaFormResg(){
 function onTipoResg(){
   const t=document.getElementById('rgTipo').value;
   if((t==='total'||t==='reclass') && _rgAtivo)
-    document.getElementById('rgValor').value=(+_rgAtivo.valor_atual).toFixed(2);
+    document.getElementById('rgValor').value=(t==='total' && _rgEstim && String(_rgEstim.id)===String(_rgAtivo.id)
+      ? _rgEstim.valor : +_rgAtivo.valor_atual).toFixed(2);
   ajustaFormResg();
   calcResg();
 }
@@ -1464,12 +1530,10 @@ function rendePoupanca(a, trMes){
   return { valor:+((+a.valor_atual)*Math.pow(1+taxaMes, meses)).toFixed(2), nota:meses+' aniversário(s)' };
 }
 
-// Renda fixa privada: % do indexador, ou taxa fixa, ou indice + spread
-function rendeRF(a, cdiAno, selicAno, ipcaMes){
-  const base=a.data_preco; if(!base) return null;
-  const dias=Math.max(0,(new Date(TODAY)-new Date(base))/86400000);
-  if(!dias) return null;
-  const du=dias*(252/365);
+// Renda fixa privada: % do indexador, ou taxa fixa, ou indice + spread.
+// taxaRemun() decide a taxa (a ordem da descRemun); rendeRF() e o resgate
+// proposto do papel vencido usam a mesma.
+function taxaRemun(a, cdiAno, selicAno, ipcaMes){
   let taxaAno=null, nota='';
   if(a.pct_indexador){
     const idx = a.indexador==='selic'?selicAno : cdiAno;
@@ -1485,7 +1549,21 @@ function rendeRF(a, cdiAno, selicAno, ipcaMes){
   else if(a.indexador==='cdi'){ taxaAno=cdiAno; nota='CDI'; }
   else { taxaAno=cdiAno; nota='CDI (estimado)'; }
   if(taxaAno==null) return null;
-  return { valor:+((+a.valor_atual)*Math.pow(1+taxaAno/100, du/252)).toFixed(2), nota:nota };
+  return { taxaAno:taxaAno, nota:nota };
+}
+// Corre um valor de uma data a outra pela taxa anual (dias corridos -> uteis)
+function corre(valor, de, ate, taxaAno){
+  const dias=Math.max(0,(new Date(ate)-new Date(de))/86400000);
+  const du=dias*(252/365);
+  return +((+valor)*Math.pow(1+taxaAno/100, du/252)).toFixed(2);
+}
+function rendeRF(a, cdiAno, selicAno, ipcaMes){
+  const base=a.data_preco; if(!base) return null;
+  const dias=Math.max(0,(new Date(TODAY)-new Date(base))/86400000);
+  if(!dias) return null;
+  const t=taxaRemun(a, cdiAno, selicAno, ipcaMes);
+  if(!t) return null;
+  return { valor:corre(a.valor_atual, base, TODAY, t.taxaAno), nota:t.nota };
 }
 
 async function atualizarPrecos(){

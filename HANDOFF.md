@@ -2,6 +2,24 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-19 (tarde) — Duet: resgate proposto do papel vencido (investimentos.html v2026.12.19-b)
+
+Especificação: `claude/vencimento-de-aplicacoes.md`, camada 2 (propor), a pedido do Roberto. Camada 3 (valor real pelo Open Finance) segue dependendo da fase C.
+
+**Feito**
+- Papel vencido e aberto: botão "Resgate proposto" no quadro do topo e atalho "propor resgate" na linha. Abre o resgate de sempre com a data do vencimento, resgate total e um valor **estimado**, numa caixa amarela que diz de onde veio o número e que o definitivo é o que o banco creditou. Nada é gravado até ele apertar Registrar; o ↩ normal não mudou.
+- Estimativa: parte do último valor conhecido **até** o vencimento (histórico de posições; sem histórico, o valor atual se a data dele for anterior ao vencimento) e corre até o vencimento pela remuneração cadastrada, com os índices do Banco Central do momento (a mesma conta da atualização automática). Papel com cupom, valor manual ou ação: último valor conhecido, sem correção. Sem índice: idem, avisando. O valor que ele digitar antes de o cálculo chegar não é trocado. Voltar para "Resgate total" traz a estimativa.
+- IR/IOF fica em branco de propósito: estimar imposto seria gatilho 1; vem do extrato.
+- `rendeRF` dividida em `taxaRemun` (a taxa) e `corre` (o cálculo), sem mudar o resultado: 32 combinações de cadastro conferidas iguais antes e depois.
+- Testes (fora do repo): 20 casos novos da proposta + os 27 do aviso, todos certos.
+
+**Para o Claude (chat) revisar**
+- Sem gatilho: só tela, nenhum dado gravado sem o Registrar dele, IR não preenchido.
+- Achado, não corrigido: a atualização automática continua rendendo o papel **depois** do vencimento (o valor atual de um vencido fica acima do que o banco paga). A proposta contorna isso usando o histórico até o vencimento, mas a posição e o total da carteira ficam inflados até o resgate. Proposta: `rendeRF` correr só até o vencimento. Decidir.
+
+**Aberto**
+- O mesmo de antes: vencimento não editável no ✎; camada 3.
+
 ## 2026-12-19 — Duet: aviso de vencimento nos Investimentos (investimentos.html v2026.12.19-a)
 
 Especificação: `claude/vencimento-de-aplicacoes.md`, camada 1 (avisar). As camadas 2 (resgate proposto com valor estimado) e 3 (valor real pelo Open Finance, fase C) não foram feitas.
