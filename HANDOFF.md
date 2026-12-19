@@ -2,6 +2,28 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-19 (tarde, 2) — Duet: Investimentos e Financiamentos no celular (investimentos.html v2026.12.19-c, financiamentos.html v2026.12.19-a)
+
+Especificações: `claude/investimentos-no-celular.md` e `claude/financiamentos-no-celular.md`, camada 3. Feito sobre a v2026.12.19-b (resgate proposto), que foi mantida.
+
+**Feito**
+- Investimentos, celular (até 560px): a linha do ativo virou bloco — nome na largura inteira (até duas linhas), valor de hoje à esquerda e, à direita, ganho no ano em reais e % a.a.; descrição em até duas linhas; aviso de vencimento; ícones na base à direita. Cabeçalho da grade some nessa faixa.
+- Ícones ↩ 💰 ✎ ☰ viraram botões. No celular: 44x44 cada, 8px entre eles e 16px antes do ☰ (o único que só lê). No computador continuam do tamanho de antes, com 6px a mais antes do ☰.
+- "propor resgate" (linha do vencido) e "Resgate proposto" (quadro do topo) também com 44px de altura no celular.
+- Ordem das colunas no computador: até 1100px some só "3 meses"; até 900px somem "1 mês" e "12 meses". "No ano" e "% a.a." ficam até 560px.
+- Financiamentos, modal de pagamento: "repropor" virou botão de 61x44 e pergunta antes de descartar ("Isso vai descartar os valores que você conferiu com o banco…") quando algum dos cinco campos tem valor que a proposta mudaria. Campos vazios ou já iguais à proposta: sem pergunta. Registrar e Cancelar com 44px de altura.
+- Fora das especificações, mas exigido pela conferência: nas duas telas o cabeçalho (logo + quatro links) não cabia em 393px e a página inteira rolava para o lado (largura 495px medida na versão anterior). Até 560px o menu agora quebra linha.
+- Conferência medida no Chrome, com dados de teste, em quadros de largura fixa: 320, 360, 375, 390, 393, 402, 414, 430, 440, 560 e 561px — rentabilidade visível em todos os ativos, sem rolagem lateral, ícones 44x44 com 8px, nome longo inteiro; acima de 560 a grade igual à anterior salvo a nova ordem. Financiamentos em 393: "repropor" 61x44, Registrar 44 de altura; pergunta com os cinco preenchidos (cancelar mantém os valores), não pergunta com os campos vazios. O arquivo testado é o publicado (mesmo SHA-256).
+
+**Para o Claude (chat) revisar**
+- Camada 3, nenhum dos três gatilhos.
+- Interpretação do "campos vazios": o modal abre já com a proposta nos cinco campos, então a regra literal ("qualquer valor digitado") perguntaria sempre. Implementado: pergunta só se algum campo preenchido difere da proposta nova.
+- Ficou como estava: digitar em "Valor pago" continua repropondo os cinco campos sem perguntar (perguntaria a cada tecla). Se ele corrigir o valor pago depois de conferir a quebra, perde a conferência. Avaliar se vale tratar.
+- O cabeçalho que rola para o lado provavelmente existe nas outras telas com o mesmo menu (Fluxo, Faturas, Contas). Não mexido.
+
+**Aberto (dívida, a pedido)**
+- Lista de parcelas de Financiamentos no celular continua com 4 de 7 colunas; transborda 13–17px em 320px.
+
 ## 2026-12-19 (tarde) — Duet: resgate proposto do papel vencido (investimentos.html v2026.12.19-b)
 
 Especificação: `claude/vencimento-de-aplicacoes.md`, camada 2 (propor), a pedido do Roberto. Camada 3 (valor real pelo Open Finance) segue dependendo da fase C.

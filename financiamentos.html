@@ -40,6 +40,9 @@ header{display:flex;align-items:center;justify-content:space-between;padding:14p
 .logo{font-family:'DM Serif Display',serif;font-size:20px;letter-spacing:-.5px}.logo span{color:var(--accent)}
 nav{display:flex;gap:4px}nav a{text-decoration:none;color:var(--muted);padding:6px 10px;border-radius:8px;font-size:12px;font-weight:500;transition:all .2s}
 nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
+/* Celular (19/dez/26): logo + quatro links nao cabem numa linha de 393px
+   e faziam a pagina inteira rolar para o lado. Abaixo de 560 o menu quebra. */
+@media(max-width:560px){header{flex-wrap:wrap;gap:4px;padding-left:12px;padding-right:12px}nav{flex-wrap:wrap;gap:2px;min-width:0}nav a{padding:6px 8px}}
 .main{max-width:1000px;margin:0 auto;padding:20px 16px calc(20px + var(--sb))}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:14px}
 .card-title{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin-bottom:14px}
@@ -83,6 +86,10 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 .kpi{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:14px}
 .kpi-l{font-size:10px;text-transform:uppercase;letter-spacing:.6px;color:var(--muted);margin-bottom:6px}
 .kpi-v{font-family:'DM Serif Display',serif;font-size:21px}
+/* Modal de pagamento (19/dez/26, claude/financiamentos-no-celular.md):
+   "repropor" e Registrar com alvo de toque de 44px. */
+.repropor{background:none;border:none;cursor:pointer;color:var(--muted);font-family:inherit;font-size:11px;text-decoration:underline;min-width:44px;min-height:44px;padding:0 4px 0 12px;display:inline-flex;align-items:center;justify-content:flex-end;flex:none}
+.btn.alvo{min-height:44px}
 .btn{padding:9px 14px;border-radius:9px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-family:'DM Sans',sans-serif;font-size:12.5px;cursor:pointer}
 .btn.pri{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
 .btn.g{background:rgba(52,211,153,.12);color:var(--green);border-color:rgba(52,211,153,.3)}
@@ -226,9 +233,9 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
       <div><label class="fl2">Data do pagamento</label><input type="date" class="fi2" id="pgData"></div>
       <div><label class="fl2">Valor pago R$</label><input type="number" step="0.01" class="fi2" id="pgValor" oninput="proporPag()"></div>
     </div>
-    <div style="display:flex;justify-content:space-between;align-items:center;margin:14px 0 6px">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0 0">
       <div class="fl2" style="margin:0">Quebra da parcela — confira com o banco</div>
-      <span onclick="proporPag()" style="cursor:pointer;color:var(--muted);font-size:11px;text-decoration:underline">repropor</span>
+      <button type="button" class="repropor" onclick="repropor()">repropor</button>
     </div>
     <div class="fr2">
       <div><label class="fl2">Juros R$</label><input type="number" step="0.01" class="fi2" id="pgJuros" oninput="calcPag()"></div>
@@ -241,8 +248,8 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
     <div><label class="fl2">Saldo devedor depois, pelo extrato R$</label><input type="number" step="0.01" class="fi2" id="pgSaldo" oninput="calcPag()"></div>
     <div id="pgResumo" style="background:var(--surface2);border-radius:10px;padding:12px;font-size:12px;line-height:1.7;margin:14px 0"></div>
     <div style="display:flex;gap:8px">
-      <button class="btn pri" style="flex:1" id="pgBtn" onclick="salvarPag()">✓ Registrar</button>
-      <button class="btn" onclick="fecharPag()">Cancelar</button>
+      <button class="btn pri alvo" style="flex:1" id="pgBtn" onclick="salvarPag()">✓ Registrar</button>
+      <button class="btn alvo" onclick="fecharPag()">Cancelar</button>
     </div>
   </div>
 </div>
@@ -306,7 +313,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.14-b';
+const APP_VERSION='v2026.12.19-a';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Chamada ao Supabase com erro legivel ----------
@@ -1001,15 +1008,35 @@ function saldoAntesDe(p){
 // extrato, porque a parcela depende da TR do mes, que ninguem preve: o
 // proprio banco projeta o futuro com TR zero. Por isso os quatro campos
 // sao editaveis e o saldo depois tambem.
-function proporPag(){
-  if(!_pgParc) return;
+// O link "repropor" troca os cinco valores pela proposta da formula. A
+// proposta diverge do extrato por desenho (TR e encargos sem origem nao
+// estao nela), entao, se ja ha valor digitado que a proposta mudaria,
+// pergunta antes de descartar. Campos vazios, ou ja iguais a proposta:
+// nada a perder, sem pergunta. A digitacao em "Valor pago" continua
+// repropondo sem perguntar (seria uma pergunta a cada tecla).
+const _PG_CAMPOS=['pgJuros','pgAmort','pgSeg','pgTaxa','pgSaldo'];
+function propostaPag(){
   const pago=parseFloat(document.getElementById('pgValor').value)||0;
   const r=ratear(_pgParc,pago);
-  document.getElementById('pgJuros').value=r.juros.toFixed(2);
-  document.getElementById('pgAmort').value=r.amortizacao.toFixed(2);
-  document.getElementById('pgSeg').value=r.seguro.toFixed(2);
-  document.getElementById('pgTaxa').value=r.taxa.toFixed(2);
-  document.getElementById('pgSaldo').value=Math.max(0, saldoAntesDe(_pgParc)-r.amortizacao).toFixed(2);
+  return {pgJuros:r.juros.toFixed(2), pgAmort:r.amortizacao.toFixed(2), pgSeg:r.seguro.toFixed(2),
+          pgTaxa:r.taxa.toFixed(2), pgSaldo:Math.max(0, saldoAntesDe(_pgParc)-r.amortizacao).toFixed(2)};
+}
+function repropor(){
+  if(!_pgParc) return;
+  const prop=propostaPag();
+  const perde=_PG_CAMPOS.some(id=>{
+    const v=document.getElementById(id).value.trim();
+    if(v==='') return false;
+    const n=parseFloat(v);
+    return !(isFinite(n) && n.toFixed(2)===prop[id]);
+  });
+  if(perde && !confirm('Isso vai descartar os valores que você conferiu com o banco e pôr no lugar a proposta calculada.\n\nDescartar e repropor?')) return;
+  proporPag();
+}
+function proporPag(){
+  if(!_pgParc) return;
+  const prop=propostaPag();
+  _PG_CAMPOS.forEach(id=>{ document.getElementById(id).value=prop[id]; });
   calcPag();
 }
 

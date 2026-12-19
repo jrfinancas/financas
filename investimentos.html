@@ -40,6 +40,9 @@ header{display:flex;align-items:center;justify-content:space-between;padding:14p
 .logo{font-family:'DM Serif Display',serif;font-size:20px;letter-spacing:-.5px}.logo span{color:var(--accent)}
 nav{display:flex;gap:4px}nav a{text-decoration:none;color:var(--muted);padding:6px 10px;border-radius:8px;font-size:12px;font-weight:500;transition:all .2s}
 nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
+/* Celular (19/dez/26): logo + quatro links nao cabem numa linha de 393px
+   e faziam a pagina inteira rolar para o lado. Abaixo de 560 o menu quebra. */
+@media(max-width:560px){header{flex-wrap:wrap;gap:4px;padding-left:12px;padding-right:12px}nav{flex-wrap:wrap;gap:2px;min-width:0}nav a{padding:6px 8px}}
 .main{max-width:1000px;margin:0 auto;padding:20px 16px calc(20px + var(--sb))}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:14px}
 .card-title{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin-bottom:14px}
@@ -122,13 +125,46 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 .venc-it{font-size:12px;padding:6px 0;border-top:1px solid rgba(255,255,255,.05);display:flex;justify-content:space-between;gap:10px;align-items:center}
 .venc-it .vn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .venc-it .vb{flex:none;cursor:pointer;color:var(--accent);font-size:11.5px;white-space:nowrap}
+.vprop{cursor:pointer;color:var(--accent);font-weight:500}
 .venc-nota{font-size:11px;color:var(--muted);margin-top:6px;line-height:1.5}
 .btn{padding:9px 14px;border-radius:9px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-family:'DM Sans',sans-serif;font-size:12.5px;cursor:pointer}
 .btn.pri{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
 .btn:disabled{opacity:.5;cursor:default}
-@media(max-width:1100px){.at-row,.at-hd{grid-template-columns:1fr 100px 78px 78px}.at-row .hide-l,.at-hd .hide-l{display:none}}
-@media(max-width:900px){.at-row,.at-hd{grid-template-columns:1fr 100px 78px}.at-row .hide-m,.at-hd .hide-m{display:none}}
-@media(max-width:560px){.at-row,.at-hd{grid-template-columns:1fr 100px}.at-row .hide-s,.at-hd .hide-s{display:none}}
+/* ICONES DE ACAO (19/dez/26, claude/investimentos-no-celular.md): tres
+   gravam dado (resgate, cupom, valor de mercado) e um so le (historico).
+   No computador continuam pequenos, com folga extra antes do historico;
+   no celular viram alvos de 44x44 com 8px entre eles (ver o bloco <=560). */
+.ic{cursor:pointer;color:var(--muted);font-size:11px;padding:0 3px;background:none;border:none;font-family:inherit;line-height:inherit}
+.ic.cup{color:var(--green)}
+.ic.ler{margin-left:6px}
+.at-movel{display:none}
+/* Prioridade das colunas (19/dez/26): somem primeiro as menos informativas.
+   <=1100 some 3 meses; <=900 somem 1 mes e 12 meses; No ano e % a.a.
+   ficam ate 560. Abaixo de 560 a linha vira bloco empilhado. */
+@media(max-width:1100px){.at-row,.at-hd{grid-template-columns:1fr 100px 78px 78px 78px 76px}.at-row .hide-l,.at-hd .hide-l{display:none}}
+@media(max-width:900px){.at-row,.at-hd{grid-template-columns:1fr 100px 78px 76px}.at-row .hide-m,.at-hd .hide-m{display:none}}
+/* CELULAR: sete colunas nao cabem em 390px. Cada ativo vira um bloco:
+   nome na largura inteira; valor de hoje + ganho no ano e % a.a.; descricao
+   em ate duas linhas; aviso de vencimento; icones na base a direita. */
+@media(max-width:560px){
+  .at-hd{display:none}
+  .at-row{grid-template-columns:auto minmax(0,1fr);grid-template-areas:"nome nome" "valor rent" "desc desc" "venc venc" "acoes acoes";gap:0;padding:12px 4px 6px}
+  .at-row .at-nome,.at-row .at-top{display:contents}
+  .at-row .cel{display:none}
+  .at-row .at-txt{grid-area:nome;font-weight:600;font-size:13.5px;margin-bottom:4px;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.35}
+  .at-row .at-val{grid-area:valor;text-align:left;font-size:13.5px}
+  .at-row .at-val .at-sub{display:none}
+  .at-movel{display:block;grid-area:rent;text-align:right;align-self:center;padding-left:10px;font-size:12.5px}
+  .at-row .at-sub.trunc{grid-area:desc;white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;margin-top:6px;line-height:1.45}
+  .at-row .venc-l{grid-area:venc;margin-top:4px}
+  .at-row .at-acoes{grid-area:acoes;justify-self:end;display:flex;gap:8px;margin:4px 0 0}
+  .at-row .ic{width:44px;height:44px;padding:0;margin:0;display:inline-flex;align-items:center;justify-content:center;font-size:18px;border-radius:10px;background:var(--surface2)}
+  .at-row .ic.ler{margin-left:8px}
+  /* "propor resgate" (linha do vencido) e "Resgate proposto" (quadro do
+     topo) abrem o resgate com valor proposto: tambem alvo de 44px */
+  .at-row .vprop{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;margin-left:2px;border-radius:10px;background:var(--surface2)}
+  .venc-it .vb{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border-radius:10px;background:var(--surface2)}
+}
 </style>
 </head>
 <body>
@@ -458,7 +494,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.19-b';
+const APP_VERSION='v2026.12.19-c';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -727,6 +763,19 @@ function celAnual(g){
     +'<div>'+(a.pct>=0?'+':'')+a.pct.toFixed(1).replace('.',',')+'%'+(a.parcial?'<span style="opacity:.55;font-size:9px;vertical-align:super">*</span>':'')+'</div>'
     +'<div class="at-sub">a.a.</div></div>';
 }
+// Celular (<=560px): a rentabilidade que ele compara com o CDI, numa linha
+// so ao lado do valor de hoje — ganho no ano em reais e % a.a. projetado.
+function celMovel(g){
+  if(!g) return '<div class="at-movel at-sub">sem histórico no ano</div>';
+  const c=g.abs>=0?'var(--green)':'var(--red)';
+  const an=anualizar(g);
+  const ast=g.parcial?'<span style="opacity:.55;font-size:9px;vertical-align:super">*</span>':'';
+  return '<div class="at-movel" style="color:'+c+'">'
+    +'<span style="white-space:nowrap">'+(g.abs>=0?'+':'−')+'R$ '+fmt(Math.abs(g.abs))+ast+'</span>'
+    +' <span class="at-sub" style="white-space:nowrap">no ano</span>'
+    +(an?' · <span style="white-space:nowrap;color:'+(an.pct>=0?'var(--green)':'var(--red)')+'">'+(an.pct>=0?'+':'')+an.pct.toFixed(1).replace('.',',')+'% a.a.</span>':'')
+    +'</div>';
+}
 function ganhoPeriodo(a, dias){
   const d=new Date(); d.setDate(d.getDate()-dias);
   return ganhoDesde(a, d.toISOString().slice(0,10));
@@ -798,18 +847,19 @@ function render(){
       +'<span class="at-sub" style="margin-left:8px">'+its.length+' ativos · '+esc(c.instituicao||'')+'</span></div>'
       +'<div style="text-align:right"><div style="font-family:\'DM Serif Display\',serif;font-size:18px">R$ '+fmt(v)+'</div>'
       +'<div class="at-sub" style="color:'+(gg>=0?'var(--green)':'var(--red)')+'">'+(gg>=0?'+':'−')+' R$ '+fmt(Math.abs(gg))+' ('+(cu?(gg/cu*100).toFixed(1).replace('.',','):'0')+'%)</div></div></div>'
-      +'<div class="at-hd"><div>Ativo</div><div>Valor hoje</div><div class="hide-s">1 mês</div><div class="hide-l">3 meses</div><div class="hide-l">No ano</div><div class="hide-m">12 meses</div><div class="hide-m">% a.a.</div></div>'
+      +'<div class="at-hd"><div>Ativo</div><div>Valor hoje</div><div class="hide-m">1 mês</div><div class="hide-l">3 meses</div><div>No ano</div><div class="hide-m">12 meses</div><div>% a.a.</div></div>'
       + its.map(a=>{
           const auto=AUTO_TIPOS[a.tipo];
           const ev=estadoVenc(a,hoje);
+          const ytd=ganhoYTD(a);
           return '<div class="at-row'+(ev&&ev.tipo==='vencido'?' vencido':'')+'">'
             +'<div class="at-nome"><div class="at-top">'
             +'<span class="at-txt" title="'+esc(a.nome)+'">'+esc(a.nome)+'</span>'
             +'<span class="at-acoes">'
-            +'<span onclick="abrirResgate('+a.id+')" title="Registrar resgate" style="cursor:pointer;color:var(--muted);font-size:11px;padding:0 3px">↩</span>'
-            +(a.paga_cupom?'<span onclick="abrirCupom('+a.id+')" title="Registrar cupom/juros recebidos" style="cursor:pointer;color:var(--green);font-size:11px;padding:0 3px">💰</span>':'')
-            +'<span onclick="abrirAjuste('+a.id+')" title="Informar valor de mercado" style="cursor:pointer;color:var(--muted);font-size:11px;padding:0 3px">✎</span>'
-            +'<span onclick="abrirMovs('+a.id+')" title="Histórico de movimentos" style="cursor:pointer;color:var(--muted);font-size:11px;padding:0 3px">☰</span>'
+            +'<button type="button" class="ic" onclick="abrirResgate('+a.id+')" title="Registrar resgate" aria-label="Registrar resgate">↩</button>'
+            +(a.paga_cupom?'<button type="button" class="ic cup" onclick="abrirCupom('+a.id+')" title="Registrar cupom/juros recebidos" aria-label="Registrar cupom recebido">💰</button>':'')
+            +'<button type="button" class="ic" onclick="abrirAjuste('+a.id+')" title="Informar valor de mercado" aria-label="Informar valor de mercado">✎</button>'
+            +'<button type="button" class="ic ler" onclick="abrirMovs('+a.id+')" title="Histórico de movimentos" aria-label="Histórico de movimentos">☰</button>'
             +'</span></div>'
             +'<div class="at-sub trunc">'+esc(tipoLabel(a.tipo))+(a.ticker?' · '+esc(a.ticker):'')
             +(remunDe(a)?' · '+esc(remunDe(a)):'')+(a.vencimento&&!ev?' · vence '+fmtDate(a.vencimento):'')
@@ -817,14 +867,15 @@ function render(){
             +(a.data_compra?' · desde '+fmtDate(a.data_compra):'')
             +'<span class="tag '+(auto&&!a.paga_cupom&&!a.preco_manual?'auto':'man')+'">'+(auto&&!a.paga_cupom&&!a.preco_manual?'auto':'manual')+'</span></div>'
             +(ev?'<div class="venc-l '+ev.tipo+'">'+(ev.tipo==='vencido'?'⚠ ':'⏳ ')+esc(textoVenc(ev))
-              +(ev.tipo==='vencido'?' · <span onclick="abrirResgateVenc('+jsa(a.id)+')" style="cursor:pointer;color:var(--accent);font-weight:500">propor resgate</span>':'')+'</div>':'')
+              +(ev.tipo==='vencido'?' · <span class="vprop" onclick="abrirResgateVenc('+jsa(a.id)+')">propor resgate</span>':'')+'</div>':'')
             +'</div>'
-            +'<div class="at-num"><div>R$ '+fmt(a.valor_atual)+'</div><div class="at-sub">'+(a.quantidade?(+a.quantidade).toLocaleString('pt-BR',{maximumFractionDigits:2}):'')+'</div></div>'
-            +'<div class="hide-s">'+celGanho(ganhoPeriodo(a,30))+'</div>'
-            +'<div class="hide-l">'+celGanho(ganhoPeriodo(a,90))+'</div>'
-            +'<div class="hide-l">'+celGanho(ganhoYTD(a))+'</div>'
-            +'<div class="hide-m">'+celGanho(ganhoPeriodo(a,365))+'</div>'
-            +'<div class="hide-m">'+celAnual(ganhoYTD(a))+'</div>'
+            +'<div class="at-num at-val"><div>R$ '+fmt(a.valor_atual)+'</div><div class="at-sub">'+(a.quantidade?(+a.quantidade).toLocaleString('pt-BR',{maximumFractionDigits:2}):'')+'</div></div>'
+            +'<div class="cel hide-m">'+celGanho(ganhoPeriodo(a,30))+'</div>'
+            +'<div class="cel hide-l">'+celGanho(ganhoPeriodo(a,90))+'</div>'
+            +'<div class="cel">'+celGanho(ytd)+'</div>'
+            +'<div class="cel hide-m">'+celGanho(ganhoPeriodo(a,365))+'</div>'
+            +'<div class="cel">'+celAnual(ytd)+'</div>'
+            +celMovel(ytd)
             +'</div>';
         }).join('')
       +'</div>';
