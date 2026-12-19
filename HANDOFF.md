@@ -2,6 +2,25 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-19 — Duet: aviso de vencimento nos Investimentos (investimentos.html v2026.12.19-a)
+
+Especificação: `claude/vencimento-de-aplicacoes.md`, camada 1 (avisar). As camadas 2 (resgate proposto com valor estimado) e 3 (valor real pelo Open Finance, fase C) não foram feitas.
+
+**Feito**
+- Topo da tela: quadro com a contagem ("N aplicações vencidas e ainda abertas, M vencem nos próximos 30 dias"). Com vencido, destaque vermelho e botão de resgate por ativo (abre o resgate de sempre, sem preencher nada a mais); só com "em breve", quadro amarelo discreto; sem nada, o quadro não aparece.
+- Linha do ativo: vencido ganha fundo e faixa vermelha e a linha "venceu há N dias · data"; até 30 dias, "vence em N dias / amanhã / hoje · data" em amarelo; acima de 30 dias continua só "· vence data". A linha de aviso fica fora do texto que trunca, para aparecer no celular.
+- Regras: sem vencimento nunca avisa; o aviso é do vencimento do papel, nunca do cupom; baixado não aparece (a tela só carrega ativo ativo); dia contado pelo fuso de São Paulo (às 23h do dia do vencimento ainda é "vence hoje", não vencido). Nome do ativo e da carteira escapados.
+- Removidas `addDays` e `addYears`, sem uso no arquivo.
+- Testes (fora do repo): 27 conferências com relógio fixo, os cinco critérios de aceitação da especificação inclusive, mais 30/31 dias, dia do vencimento, virada de fuso e escape de nome.
+
+**Para o Claude (chat) revisar**
+- Camada 1 só de tela, sem dado gravado, sem tabela, sem grant: nenhum dos três gatilhos.
+- A janela de 30 dias é a constante `VENC_JANELA`.
+
+**Aberto**
+- O vencimento não é editável depois do cadastro (o ✎ não tem o campo). Se um aviso sair por data cadastrada errada, hoje só se corrige pelo SQL Editor.
+- Camadas 2 e 3 da especificação.
+
 ## 2026-12-18 (noite, 2) — Duet: Open Finance, FASE D (Wise) — desenho lido, NÃO construído
 
 Nada publicado. O documento das fases ganhou a seção "criar a conta em euro já".

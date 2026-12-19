@@ -106,6 +106,23 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 .tag{font-size:9px;padding:1px 5px;border-radius:4px;background:var(--surface2);color:var(--muted);margin-left:5px}
 .tag.auto{background:rgba(52,211,153,.12);color:var(--green)}
 .tag.man{background:rgba(251,191,36,.12);color:var(--yellow)}
+/* VENCIMENTO (19/dez/26, claude/vencimento-de-aplicacoes.md, camada 1):
+   o campo vencimento era so exibido; papel vencido e aberto tinha a mesma
+   cara de um que vence em 2030. */
+.venc-l{font-size:10.5px;font-weight:600;margin-top:2px}
+.venc-l.vencido{color:var(--red)}
+.venc-l.breve{color:var(--yellow)}
+.at-row.vencido{background:rgba(248,113,113,.07);box-shadow:inset 3px 0 0 var(--red)}
+.venc-box{border-radius:12px;padding:14px;margin-bottom:14px}
+.venc-box.forte{background:rgba(248,113,113,.1);border:1.5px solid rgba(248,113,113,.45)}
+.venc-box.leve{background:rgba(251,191,36,.07);border:1px solid rgba(251,191,36,.3)}
+.venc-tit{font-size:14px;font-weight:700;margin-bottom:6px}
+.venc-box.forte .venc-tit{color:var(--red)}
+.venc-box.leve .venc-tit{color:var(--yellow)}
+.venc-it{font-size:12px;padding:6px 0;border-top:1px solid rgba(255,255,255,.05);display:flex;justify-content:space-between;gap:10px;align-items:center}
+.venc-it .vn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.venc-it .vb{flex:none;cursor:pointer;color:var(--accent);font-size:11.5px;white-space:nowrap}
+.venc-nota{font-size:11px;color:var(--muted);margin-top:6px;line-height:1.5}
 .btn{padding:9px 14px;border-radius:9px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-family:'DM Sans',sans-serif;font-size:12.5px;cursor:pointer}
 .btn.pri{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
 .btn:disabled{opacity:.5;cursor:default}
@@ -149,6 +166,7 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 </header>
 
 <div class="main">
+  <div id="vencAviso" style="display:none"></div>
   <div class="kpis">
     <div class="kpi"><div class="kpi-l">Valor investido</div><div class="kpi-v" id="kValor">—</div></div>
     <div class="kpi"><div class="kpi-l">Custo de aquisição</div><div class="kpi-v" id="kCusto">—</div></div>
@@ -439,7 +457,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.17-a';
+const APP_VERSION='v2026.12.19-a';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -605,12 +623,68 @@ function fmt(v){return parseFloat(v||0).toLocaleString('pt-BR',{minimumFractionD
 function fmtDate(s){if(!s)return'';const[y,m,d]=s.split('-');return`${d}/${m}/${y}`;}
 function fmtMo(ym){const[y,m]=ym.split('-');return['Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'][parseInt(m)-1]+'/'+y.slice(2);}
 function toast(msg,bg,col){const t=document.getElementById('toast');t.textContent=msg;t.style.background=bg;t.style.color=col;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3500);}
-function addDays(dateStr,n){const d=new Date(dateStr+'T00:00:00');d.setDate(d.getDate()+n);return d.toISOString().slice(0,10);}
-function addYears(dateStr,n){const d=new Date(dateStr+'T00:00:00');d.setFullYear(d.getFullYear()+n);return d.toISOString().slice(0,10);}
 
 
 const TODAY=new Date().toISOString().slice(0,10);
 let CARTEIRAS=[], ATIVOS=[], HIST=[], MOVS=[];
+
+// ---------- Vencimento (claude/vencimento-de-aplicacoes.md, camada 1: avisar) ----------
+// O dia e o de Sao Paulo: as 22h de 15/12 em SP ja e 16/12 em UTC, e o
+// aviso de "vencido" nao pode chegar adiantado.
+function hojeSP(){
+  try{ return new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'}); }
+  catch(e){ return TODAY; }
+}
+function diasEntre(de, ate){   // datas AAAA-MM-DD, sem fuso
+  const a=String(de).slice(0,10).split('-').map(Number), b=String(ate).slice(0,10).split('-').map(Number);
+  return Math.round((Date.UTC(b[0],b[1]-1,b[2])-Date.UTC(a[0],a[1]-1,a[2]))/86400000);
+}
+const VENC_JANELA=30;
+// null = sem aviso. Ativo sem vencimento (liquidez diaria, poupanca, fundo)
+// nunca avisa. O aviso e do vencimento do papel, nunca da data do cupom.
+// Ativo baixado (resgate, reclassificacao) nem chega aqui: a tela so carrega
+// ativo=true.
+function estadoVenc(a, hoje){
+  if(!a || !a.vencimento || a.ativo===false) return null;
+  const v=String(a.vencimento).slice(0,10);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(v)) return null;
+  const d=diasEntre(hoje, v);
+  if(d<0) return {tipo:'vencido', dias:-d, data:v};
+  if(d<=VENC_JANELA) return {tipo:'breve', dias:d, data:v};
+  return null;
+}
+function textoVenc(e){
+  if(e.tipo==='vencido') return 'venceu há '+e.dias+(e.dias===1?' dia':' dias')+' · '+fmtDate(e.data);
+  if(e.dias===0) return 'vence hoje · '+fmtDate(e.data);
+  if(e.dias===1) return 'vence amanhã · '+fmtDate(e.data);
+  return 'vence em '+e.dias+' dias · '+fmtDate(e.data);
+}
+function resumoVenc(nV, nB){
+  const p=[];
+  if(nV) p.push(nV+(nV===1?' aplicação vencida e ainda aberta':' aplicações vencidas e ainda abertas'));
+  if(nB) p.push(nB+(nB===1?' vence':' vencem')+' nos próximos '+VENC_JANELA+' dias');
+  return p.join(', ');
+}
+function renderVenc(hoje){
+  const box=document.getElementById('vencAviso'); if(!box) return;
+  const cartNome=id=>{ const c=CARTEIRAS.find(x=>x.id===id); return c?c.nome:''; };
+  const lista=ATIVOS.map(a=>({a:a, e:estadoVenc(a,hoje)})).filter(x=>x.e);
+  const venc=lista.filter(x=>x.e.tipo==='vencido').sort((x,y)=>x.e.data<y.e.data?-1:1);
+  const breve=lista.filter(x=>x.e.tipo==='breve').sort((x,y)=>x.e.data<y.e.data?-1:1);
+  if(!venc.length && !breve.length){ box.style.display='none'; box.innerHTML=''; return; }
+  const item=(x,botao)=>'<div class="venc-it"><span class="vn" title="'+esc(x.a.nome)+'">'
+      +esc(x.a.nome)+(cartNome(x.a.carteira_id)?' <span class="at-sub">· '+esc(cartNome(x.a.carteira_id))+'</span>':'')
+      +'<br><span class="venc-l '+x.e.tipo+'">'+esc(textoVenc(x.e))+'</span>'
+      +' <span class="at-sub">· R$ '+fmt(x.a.valor_atual)+'</span></span>'
+      +(botao?'<span class="vb" onclick="abrirResgate('+jsa(x.a.id)+')">↩ Registrar resgate</span>':'')
+      +'</div>';
+  box.className='venc-box '+(venc.length?'forte':'leve');
+  box.innerHTML='<div class="venc-tit">'+(venc.length?'⚠ ':'⏳ ')+esc(resumoVenc(venc.length,breve.length))+'</div>'
+    +venc.map(x=>item(x,true)).join('')
+    +(venc.length?'<div class="venc-nota">Papel vencido não rende mais: o banco credita o valor na conta. Confira o crédito no extrato e registre o resgate com o valor que entrou.</div>':'')
+    +breve.map(x=>item(x,false)).join('');
+  box.style.display='block';
+}
 
 // Valor do ativo na data mais proxima ANTES do corte (ou o mais antigo disponivel)
 function valorEm(ativoId, alvo){
@@ -693,6 +767,8 @@ function tipoLabel(t){
 }
 
 function render(){
+  const hoje=hojeSP();
+  renderVenc(hoje);
   const totV=ATIVOS.reduce((s,a)=>s+ +(a.valor_atual||0),0);
   const totC=ATIVOS.reduce((s,a)=>s+ +(a.custo_total||0),0);
   const g=totV-totC;
@@ -724,7 +800,8 @@ function render(){
       +'<div class="at-hd"><div>Ativo</div><div>Valor hoje</div><div class="hide-s">1 mês</div><div class="hide-l">3 meses</div><div class="hide-l">No ano</div><div class="hide-m">12 meses</div><div class="hide-m">% a.a.</div></div>'
       + its.map(a=>{
           const auto=AUTO_TIPOS[a.tipo];
-          return '<div class="at-row">'
+          const ev=estadoVenc(a,hoje);
+          return '<div class="at-row'+(ev&&ev.tipo==='vencido'?' vencido':'')+'">'
             +'<div class="at-nome"><div class="at-top">'
             +'<span class="at-txt" title="'+esc(a.nome)+'">'+esc(a.nome)+'</span>'
             +'<span class="at-acoes">'
@@ -734,10 +811,12 @@ function render(){
             +'<span onclick="abrirMovs('+a.id+')" title="Histórico de movimentos" style="cursor:pointer;color:var(--muted);font-size:11px;padding:0 3px">☰</span>'
             +'</span></div>'
             +'<div class="at-sub trunc">'+esc(tipoLabel(a.tipo))+(a.ticker?' · '+esc(a.ticker):'')
-            +(remunDe(a)?' · '+esc(remunDe(a)):'')+(a.vencimento?' · vence '+fmtDate(a.vencimento):'')
+            +(remunDe(a)?' · '+esc(remunDe(a)):'')+(a.vencimento&&!ev?' · vence '+fmtDate(a.vencimento):'')
             +(a.paga_cupom?' · <span style="color:var(--green)">cupom '+esc(a.periodicidade||'')+'</span>':'')
             +(a.data_compra?' · desde '+fmtDate(a.data_compra):'')
-            +'<span class="tag '+(auto&&!a.paga_cupom&&!a.preco_manual?'auto':'man')+'">'+(auto&&!a.paga_cupom&&!a.preco_manual?'auto':'manual')+'</span></div></div>'
+            +'<span class="tag '+(auto&&!a.paga_cupom&&!a.preco_manual?'auto':'man')+'">'+(auto&&!a.paga_cupom&&!a.preco_manual?'auto':'manual')+'</span></div>'
+            +(ev?'<div class="venc-l '+ev.tipo+'">'+(ev.tipo==='vencido'?'⚠ ':'⏳ ')+esc(textoVenc(ev))+'</div>':'')
+            +'</div>'
             +'<div class="at-num"><div>R$ '+fmt(a.valor_atual)+'</div><div class="at-sub">'+(a.quantidade?(+a.quantidade).toLocaleString('pt-BR',{maximumFractionDigits:2}):'')+'</div></div>'
             +'<div class="hide-s">'+celGanho(ganhoPeriodo(a,30))+'</div>'
             +'<div class="hide-l">'+celGanho(ganhoPeriodo(a,90))+'</div>'
