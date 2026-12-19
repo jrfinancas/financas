@@ -2,6 +2,42 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-19 (noite) — Duet: três correções de 19/12 e papéis sem vencimento (investimentos.html v2026.12.19-d, financiamentos.html v2026.12.19-b, contas.html v2026.12.19-a)
+
+Especificação: `claude/tres-correcoes-19-dez.md` (itens 1-B, 1-A, 3 e 2, nessa ordem). Nenhum dos três gatilhos. **Para o Claude (chat) revisar** — o Roberto pediu revisão desta publicação.
+
+**Item 1-B — levantamento no banco (sem código), 19/12 à noite**
+- 27 ativos abertos. **Nenhum papel vencido em aberto** (nenhum ativo aberto com vencimento antes de hoje): não há valor inflado a recalcular, o histórico de posições não foi tocado.
+- Abertos **sem** vencimento, dos tipos que sempre têm (cadastro incompleto) — o Roberto completa a data na tela:
+  - Santander CDB DI — `cdb` (provavelmente liquidez diária; mesmo assim o CDB tem data de vencimento no app do banco)
+  - Daycoval CRA Minerva, sem liquidez diária — `cra_cri`
+  - Daycoval LCA IPCA — `lca_lci`
+  - Daycoval LCA prefixado — `lca_lci`
+- Abertos sem vencimento dos tipos em que é normal: 3 ações. Nenhum fundo ou poupança aberto sem data.
+- Onde completar: o vencimento **não era editável** depois do cadastro (a especificação supunha que fosse). Entrou no ✎ (modal "Valor de mercado"), abaixo da data de compra. Salvar o ✎ continua gravando valor e ponto no histórico com a data do modal, como sempre fez.
+
+**Item 1-B — prevenção (proposta da spec, implementada)**
+- `TIPOS_COM_VENC` = tesouro, cdb, lca_lci, cra_cri, debenture (o critério da tabela da spec). Cadastro de ativo novo e ✎ recusam salvar sem vencimento nesses tipos, com aviso dizendo o porquê; o rótulo do campo troca "(opcional)" por "(obrigatório…)". Ação, poupança, fundo e outro continuam opcionais. Aporte em ativo existente não pede (não tem o campo).
+
+**Item 1-A — a correção para no vencimento**
+- Em "Atualizar carteira", papel vencido (a mesma `estadoVenc` da tarja vermelha, dia de São Paulo) é pulado: não muda de valor e não ganha ponto no histórico. A tela diz "N aplicação(ões) vencida(s) não foram corrigidas: papel vencido não rende. Registre o resgate com o valor do extrato."
+- `rendeRF` termina em `min(hoje, vencimento)` (`fimRende`). Efeito prático além do pulo: entre 21h e meia-noite de São Paulo (já é o dia seguinte em UTC), papel que vence hoje rendia um dia a mais; agora rende até hoje.
+- Escolha: o vencido fica com o último valor anterior ao vencimento, não é empurrado até a data do vencimento — empurrar criaria um ponto novo, que o critério 1 proíbe. A proposta de resgate já estima até o vencimento.
+- Testes (fora do repo, relógio fixo, mesma página antes/depois): vencido não grava nada (antes gravava valor e ponto — defeito reproduzido); vencimento futuro, fundo sem vencimento, poupança e "vence hoje" às 10h gravam exatamente o mesmo que antes; "vence hoje" às 22h30 rende só até hoje; resgate proposto com a mesma estimativa de antes; 9 tipos no cadastro (5 recusam sem data, 4 aceitam); ✎ traz, exige e grava o vencimento. 26 conferências, todas certas.
+
+**Item 3 — Contas no celular**
+- Até 560px o menu quebra linha (a mesma regra de Investimentos e Financiamentos). Medido no Chrome com a página inteira e dados de teste: antes rolava de 100 a 220px para o lado entre 440 e 320px (147px em 393; a spec mediu 84px — diferença de dados ou de barra de rolagem, o defeito é o mesmo).
+- Fora da spec, achado na conferência: em 320 e 360px, depois do menu, a página ainda rolava 52 e 12px — o campo de data "Encerramento" do formulário não encolhe. Até 380px os pares de campos do formulário viram uma coluna.
+- Resultado em 320, 360, 375, 390, 393, 402, 414, 430 e 440px: zero de rolagem lateral, nenhum link fora da tela. Em 561, 600, 800 e 1200px: idêntico à versão anterior (cabeçalho, menu e formulário). Faturas (1px) não mexida.
+
+**Item 2 — "Valor pago" em Financiamentos**
+- Ao entrar no campo, a tela olha se a quebra (juros, amortização, seguros, tarifa, saldo) difere da proposta. Se difere (mexida à mão, ou corrigindo parcela já registrada): digitar não mexe nos cinco; ao sair do campo com valor mudado, pergunta. OK repropõe pelo valor novo; Cancelar mantém os conferidos. Se a quebra ainda é a proposta: repropõe a cada tecla, sem pergunta, como antes. Sair do campo sem mudar o valor, ou saindo pelo × / Cancelar do modal: não pergunta.
+- `repropor` passou a usar a mesma `quebraDivergeDaProposta`, sem mudar o comportamento.
+- Testes (fora do repo): os três critérios da spec + parcela já registrada + sair pelo Cancelar + botão repropor inalterado. 10 conferências, todas certas.
+
+**Cuidado**
+- Clicar em Registrar com o cursor ainda em "Valor pago" (quebra conferida, valor mudado): a pergunta aparece primeiro; depois de responder, é preciso clicar Registrar de novo.
+
 ## 2026-12-19 (tarde, 2) — Duet: Investimentos e Financiamentos no celular (investimentos.html v2026.12.19-c, financiamentos.html v2026.12.19-a)
 
 Especificações: `claude/investimentos-no-celular.md` e `claude/financiamentos-no-celular.md`, camada 3. Feito sobre a v2026.12.19-b (resgate proposto), que foi mantida.

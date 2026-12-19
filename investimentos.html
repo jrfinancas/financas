@@ -242,7 +242,7 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
             <input type="text" class="fi2" id="apNome" placeholder="Ex: XP CDB BANCO MASTER - DEZ/2028"></div>
         </div>
         <div class="fr2">
-          <div><label class="fl2">Tipo</label><select class="fi2" id="apTipo">
+          <div><label class="fl2">Tipo</label><select class="fi2" id="apTipo" onchange="onTipoVenc()">
             <option value="cdb">CDB</option><option value="lca_lci">LCA / LCI</option><option value="tesouro">Tesouro Direto</option>
             <option value="cra_cri">CRA / CRI</option><option value="debenture">Debênture</option><option value="acao">Ação</option>
             <option value="fundo">Fundo</option><option value="poupanca">Poupança</option><option value="outro">Outro</option>
@@ -264,7 +264,7 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
             </div>
             <div class="at-sub" style="margin-top:4px">CDB a 84% do CDI → 84 em cima · Prefixado 12,28% ou IPCA+6% → embaixo</div>
           </div>
-          <div><label class="fl2">Vencimento <span class="at-sub">(opcional)</span></label><input type="date" class="fi2" id="apVenc"></div>
+          <div><label class="fl2">Vencimento <span class="at-sub" id="apVencObs">(opcional)</span></label><input type="date" class="fi2" id="apVenc"></div>
         </div>
         <div class="fr2">
           <div><label class="fl2">Ticker <span class="at-sub">(se for ação)</span></label><input type="text" class="fi2" id="apTicker" placeholder="PETR4" style="text-transform:uppercase"></div>
@@ -398,6 +398,13 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
         <input type="date" class="fi2" id="ajCompra">
         <div class="at-sub" style="margin-top:4px">períodos anteriores a esta data aparecem como “—”, em vez de rendimento inventado</div></div>
     </div>
+    <!-- Vencimento (19/dez/26, tres-correcoes-19-dez.md, item 1-B): era
+         gravado so no cadastro e nao havia como completar depois. Sem ele o
+         papel rende para sempre e nunca aparece no aviso de vencimento. -->
+    <div class="fr2">
+      <div style="grid-column:1/-1"><label class="fl2">Vencimento <span class="at-sub" id="ajVencObs"></span></label>
+        <input type="date" class="fi2" id="ajVenc"></div>
+    </div>
     <!-- Indexador e taxa eram gravados no formulario de aplicacao e nunca
          mais apareciam: nao havia como CONFERIR o que tinha sido cadastrado,
          muito menos corrigir — so pelo Supabase. Entraram aqui, no mesmo
@@ -494,7 +501,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.19-c';
+const APP_VERSION='v2026.12.19-d';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -812,6 +819,15 @@ async function carregar(){
   }
 }
 
+// Tipos que sempre tem data de vencimento (tres-correcoes-19-dez.md, 1-B).
+// Sem a data, o papel rende para sempre na carteira e nunca aparece no aviso
+// de vencimento. Acao, poupanca e fundo nao tem: sem data e o normal.
+const TIPOS_COM_VENC=['tesouro','cdb','lca_lci','cra_cri','debenture'];
+function exigeVenc(tipo){ return TIPOS_COM_VENC.includes(tipo); }
+function onTipoVenc(){
+  const o=document.getElementById('apVencObs'); if(!o) return;
+  o.textContent=exigeVenc(document.getElementById('apTipo').value)?'(obrigatório para este tipo)':'(opcional)';
+}
 function tipoLabel(t){
   return {tesouro:'Tesouro',acao:'Ação',poupanca:'Poupança',cdb:'CDB',lca_lci:'LCA/LCI',cra_cri:'CRA/CRI',debenture:'Debênture'}[t]||t||'—';
 }
@@ -900,7 +916,7 @@ function toggleForm(){
   const b=document.getElementById('formBox'), t=document.getElementById('formTgl');
   const abrir=b.style.display==='none';
   b.style.display=abrir?'block':'none'; t.textContent=abrir?'−':'+';
-  if(abrir){ document.getElementById('apData').value=TODAY; prepForm(); }
+  if(abrir){ document.getElementById('apData').value=TODAY; prepForm(); onTipoVenc(); }
 }
 async function prepForm(){
   if(!CONTAS.length){ try{ CONTAS=await sbGet('contas','select=id,nome,tipo,banco&order=ordem.asc'); }catch(e){ CONTAS=[]; } }
@@ -947,6 +963,8 @@ async function salvarAplicacao(){
     }else{
       const nome=document.getElementById('apNome').value.trim();
       if(!nome){ toast('⚠ Informe o nome do ativo','#fbbf24','#0d0f14'); return; }
+      if(exigeVenc(document.getElementById('apTipo').value) && !document.getElementById('apVenc').value){
+        toast('⚠ Informe o vencimento: '+tipoLabel(document.getElementById('apTipo').value)+' sempre tem data de vencimento','#fbbf24','#0d0f14'); return; }
       nomeAtivo=nome;
       const body={carteira_id:cart,nome:nome,tipo:document.getElementById('apTipo').value,
         indexador:document.getElementById('apIdx').value||null,
@@ -1305,6 +1323,8 @@ function abrirAjuste(id){
   descRemun();
   document.getElementById('ajManual').checked=!!_ajAtivo.preco_manual;
   document.getElementById('ajCompra').value=_ajAtivo.data_compra||'';
+  document.getElementById('ajVenc').value=_ajAtivo.vencimento?String(_ajAtivo.vencimento).slice(0,10):'';
+  document.getElementById('ajVencObs').textContent=exigeVenc(_ajAtivo.tipo)?'(obrigatório para '+tipoLabel(_ajAtivo.tipo)+')':'(opcional)';
   const per=(_ajAtivo.periodicidade||'');
   document.getElementById('ajCupom').checked=!!_ajAtivo.paga_cupom;
   document.getElementById('ajPeriod').value=(per.split(' ')[0]||'semestral');
@@ -1321,10 +1341,12 @@ async function salvarAjuste(){
   const v=parseFloat(document.getElementById('ajValor').value);
   const manual=document.getElementById('ajManual').checked;
   const compra=document.getElementById('ajCompra').value||null;
+  const venc=document.getElementById('ajVenc').value||null;
   if(!data||isNaN(v)){ toast('⚠ Informe data e valor','#fbbf24','#0d0f14'); return; }
+  if(!venc && exigeVenc(a.tipo)){ toast('⚠ Informe o vencimento: '+tipoLabel(a.tipo)+' sempre tem data de vencimento','#fbbf24','#0d0f14'); return; }
   try{
     await fetch(SB+'/rest/v1/ativos?id=eq.'+a.id,{method:'PATCH',headers:SBH,
-      body:JSON.stringify({valor_atual:v,preco_unit:a.quantidade?+(v/a.quantidade).toFixed(6):a.preco_unit,data_preco:data,preco_manual:manual,data_compra:compra,
+      body:JSON.stringify({valor_atual:v,preco_unit:a.quantidade?+(v/a.quantidade).toFixed(6):a.preco_unit,data_preco:data,preco_manual:manual,data_compra:compra,vencimento:venc,
         indexador:document.getElementById('ajIdx').value||null,
         pct_indexador:parseFloat(document.getElementById('ajPct').value)||null,
         taxa:parseFloat(document.getElementById('ajTaxa').value)||null,
@@ -1373,7 +1395,8 @@ function fecharResgate(){ document.getElementById('resgModal').style.display='no
 let _rgEstim=null;
 // Ponto de partida da estimativa: o ultimo valor conhecido ATE o vencimento.
 // O valor de hoje nao serve se a atualizacao automatica rodou depois do
-// vencimento (ela continua rendendo o papel); o historico guarda o de antes.
+// vencimento (ate 19/dez/26 ela continuava rendendo o papel; desde a
+// v2026.12.19-d ela para no vencimento); o historico guarda o de antes.
 function baseVenc(a, venc){
   const h=HIST.filter(x=>x.ativo_id===a.id && x.data<=venc);
   if(h.length){ const u=h[h.length-1]; return {valor:+u.valor, data:u.data}; }
@@ -1608,13 +1631,21 @@ function corre(valor, de, ate, taxaAno){
   const du=dias*(252/365);
   return +((+valor)*Math.pow(1+taxaAno/100, du/252)).toFixed(2);
 }
+// A conta termina no vencimento, nunca depois (tres-correcoes-19-dez.md,
+// item 1-A): papel vencido nao rende mais no banco. Papel que vence hoje
+// rende ate hoje, inclusive.
+function fimRende(a){
+  const v=a.vencimento?String(a.vencimento).slice(0,10):'';
+  return (/^\d{4}-\d{2}-\d{2}$/.test(v) && v<TODAY)? v : TODAY;
+}
 function rendeRF(a, cdiAno, selicAno, ipcaMes){
   const base=a.data_preco; if(!base) return null;
-  const dias=Math.max(0,(new Date(TODAY)-new Date(base))/86400000);
+  const fim=fimRende(a);
+  const dias=Math.max(0,(new Date(fim)-new Date(base))/86400000);
   if(!dias) return null;
   const t=taxaRemun(a, cdiAno, selicAno, ipcaMes);
   if(!t) return null;
-  return { valor:corre(a.valor_atual, base, TODAY, t.taxaAno), nota:t.nota };
+  return { valor:corre(a.valor_atual, base, fim, t.taxaAno), nota:t.nota };
 }
 
 async function atualizarPrecos(){
@@ -1640,10 +1671,16 @@ async function atualizarPrecos(){
     if(tks.length) log('Buscando cotações: '+esc(tks.join(', ')));
     const precos=await cotacoesB3(tks);
 
-    let n=0, upd=[], pulados=0;
+    let n=0, upd=[], pulados=0, vencidos=0;
+    const hojeV=hojeSP();
     for(const a of ATIVOS){
       let novo=null, origem='';
       if(a.preco_manual || a.paga_cupom){ pulados++; continue; }   // valor vem do extrato
+      // Papel vencido (mesma regra da tarja vermelha): nao rende, nao muda de
+      // valor e nao ganha ponto novo no historico. O valor definitivo e o que
+      // o banco creditar, registrado no resgate.
+      const ev=estadoVenc(a, hojeV);
+      if(ev && ev.tipo==='vencido'){ vencidos++; continue; }
       if(a.ticker && precos[a.ticker]){
         novo=+(precos[a.ticker]*(+a.quantidade||0)).toFixed(2);
         origem='B3 · R$ '+precos[a.ticker].toFixed(2);
@@ -1663,6 +1700,7 @@ async function atualizarPrecos(){
         n++;
       }
     }
+    if(vencidos) log('⏸ '+vencidos+(vencidos===1?' aplicação vencida não foi corrigida':' aplicações vencidas não foram corrigidas')+': papel vencido não rende. Registre o resgate com o valor do extrato.','var(--yellow)');
     if(pulados) log('↷ '+pulados+' ativo(s) com cupom ou valor manual não foram estimados — use ✎ ou 💰 para informar o valor do extrato.','var(--yellow)');
     if(!n){ log('Nada a atualizar.','var(--yellow)'); }
     else{

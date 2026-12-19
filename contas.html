@@ -45,6 +45,10 @@ header{display:flex;align-items:center;justify-content:space-between;padding:14p
 nav{display:flex;gap:4px}
 nav a{text-decoration:none;color:var(--muted);padding:6px 10px;border-radius:8px;font-size:12px;font-weight:500;transition:all .2s}
 nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
+/* Celular (19/dez/26, tres-correcoes-19-dez.md, item 3): logo + cinco links
+   nao cabiam numa linha de 393px e a pagina inteira rolava 84px para o lado.
+   Abaixo de 560 o menu quebra, como em Investimentos e Financiamentos. */
+@media(max-width:560px){header{flex-wrap:wrap;gap:4px;padding-left:12px;padding-right:12px}nav{flex-wrap:wrap;gap:2px;min-width:0}nav a{padding:6px 8px}}
 .main{max-width:860px;margin:0 auto;padding:20px 16px calc(20px + var(--sb))}
 /* CARDS */
 .card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:14px}
@@ -57,6 +61,10 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 .fs option{background:var(--surface)}
 .fg{margin-bottom:13px}
 .fr{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:13px}
+/* Abaixo de 380 (medido em 320 e 360): o campo de data de "Encerramento" nao
+   encolhe abaixo da largura dele e empurrava a pagina 12 a 52px para o lado.
+   Os pares de campos do formulario viram uma coluna. */
+@media(max-width:380px){.fr{grid-template-columns:1fr}}
 .aw{position:relative}
 .ap{position:absolute;left:13px;top:50%;transform:translateY(-50%);color:var(--muted);font-weight:600;font-size:15px;pointer-events:none}
 .aw .fi{padding-left:32px}
@@ -262,7 +270,7 @@ const SBH={'apikey':KEY,
 // SALT e AUTH saíram: o PIN local foi substituído por sessão real (auth.js).
 // Restos do esquema antigo são limpos uma vez, para não ficar lixo no aparelho.
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.15-a';
+const APP_VERSION='v2026.12.19-a';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------

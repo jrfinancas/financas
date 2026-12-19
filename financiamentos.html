@@ -231,7 +231,7 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
     <div id="pgInfo" class="sub" style="margin-bottom:14px"></div>
     <div class="fr2">
       <div><label class="fl2">Data do pagamento</label><input type="date" class="fi2" id="pgData"></div>
-      <div><label class="fl2">Valor pago R$</label><input type="number" step="0.01" class="fi2" id="pgValor" oninput="proporPag()"></div>
+      <div><label class="fl2">Valor pago R$</label><input type="number" step="0.01" class="fi2" id="pgValor" onfocus="pgValorFoco()" oninput="pgValorDigita()" onblur="pgValorSai(event)"></div>
     </div>
     <div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0 0">
       <div class="fl2" style="margin:0">Quebra da parcela — confira com o banco</div>
@@ -313,7 +313,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.19-a';
+const APP_VERSION='v2026.12.19-b';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Chamada ao Supabase com erro legivel ----------
@@ -1012,8 +1012,13 @@ function saldoAntesDe(p){
 // proposta diverge do extrato por desenho (TR e encargos sem origem nao
 // estao nela), entao, se ja ha valor digitado que a proposta mudaria,
 // pergunta antes de descartar. Campos vazios, ou ja iguais a proposta:
-// nada a perder, sem pergunta. A digitacao em "Valor pago" continua
-// repropondo sem perguntar (seria uma pergunta a cada tecla).
+// nada a perder, sem pergunta.
+// "Valor pago" (19/dez/26, tres-correcoes-19-dez.md, item 2): era a outra
+// porta para o mesmo descarte, calado. Agora: se, ao entrar no campo, a
+// quebra ja estava diferente da proposta (mexida a mao, ou corrigindo uma
+// parcela ja registrada), a digitacao NAO mexe nos cinco valores e a
+// pergunta vem quando o campo perde o foco. Se a quebra ainda era a
+// proposta, segue repropondo a cada tecla, sem pergunta: nada a perder.
 const _PG_CAMPOS=['pgJuros','pgAmort','pgSeg','pgTaxa','pgSaldo'];
 function propostaPag(){
   const pago=parseFloat(document.getElementById('pgValor').value)||0;
@@ -1023,15 +1028,38 @@ function propostaPag(){
 }
 function repropor(){
   if(!_pgParc) return;
+  const perde=quebraDivergeDaProposta();
+  if(perde && !confirm('Isso vai descartar os valores que você conferiu com o banco e pôr no lugar a proposta calculada.\n\nDescartar e repropor?')) return;
+  proporPag();
+}
+function quebraDivergeDaProposta(){
   const prop=propostaPag();
-  const perde=_PG_CAMPOS.some(id=>{
+  return _PG_CAMPOS.some(id=>{
     const v=document.getElementById(id).value.trim();
     if(v==='') return false;
     const n=parseFloat(v);
     return !(isFinite(n) && n.toFixed(2)===prop[id]);
   });
-  if(perde && !confirm('Isso vai descartar os valores que você conferiu com o banco e pôr no lugar a proposta calculada.\n\nDescartar e repropor?')) return;
-  proporPag();
+}
+let _pgFoco=null;   // {valor, guardar} no momento em que "Valor pago" ganhou o foco
+function pgValorFoco(){
+  if(!_pgParc) return;
+  _pgFoco={valor:document.getElementById('pgValor').value, guardar:quebraDivergeDaProposta()};
+}
+function pgValorDigita(){
+  if(!_pgParc) return;
+  if(!_pgFoco) pgValorFoco();
+  if(_pgFoco.guardar) calcPag(); else proporPag();
+}
+function pgValorSai(ev){
+  const f=_pgFoco; _pgFoco=null;
+  if(!_pgParc || !f || !f.guardar) return;
+  // saiu do campo para fechar o modal (× ou Cancelar): nada sera gravado
+  const rt=ev&&ev.relatedTarget;
+  if(rt && /fecharPag\(/.test(rt.getAttribute('onclick')||'')) return;
+  if(document.getElementById('pgValor').value===f.valor) return;
+  if(confirm('Você mudou o valor pago. A quebra abaixo (juros, amortização, seguros, tarifa e saldo) foi conferida à mão.\n\nOK: descarta os valores conferidos e repropõe pelo valor novo.\nCancelar: mantém os valores conferidos.')) proporPag();
+  else calcPag();
 }
 function proporPag(){
   if(!_pgParc) return;
