@@ -2,7 +2,7 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
-## 2026-12-20 (tarde, 2) — Duet: duas conferências da revisão de 19/dez (selo do vale e rendimento da poupança)
+## 2026-12-20 (tarde, 3) — Duet: duas conferências da revisão de 19/dez (selo do vale e rendimento da poupança)
 
 Nada publicado no app. Uma linha nova no banco (tabela `categorias`). Itens 5 e 7 da `claude/revisao-19-dez.md`.
 
@@ -15,6 +15,41 @@ Nada publicado no app. Uma linha nova no banco (tabela `categorias`). Itens 5 e 
 
 **Cuidado**
 - Achado lateral, ano já declarado (gatilho 2), não mexido: em 2022, 2023 e 2024 alguns lançamentos de `despesas-trabalho / reembolsaveis` têm a marca gravada antiga `is_deductible = true`. O painel e o CSV do IR recalculam pela tabela e não os deduzem; o efeito é só a etiqueta "IR" na lista do histórico desses anos.
+
+## 2026-12-20 (tarde) — Duet: meses de reserva e regra dos 10% (reserva.js v2026.12.20-a novo; investimentos.html, lancamentos.html, contas.html v2026.12.20-a)
+
+Especificação: `claude/regra-dos-10-e-meses-de-reserva.md` (19/dez). Camada 2. Nenhum dos três gatilhos: não toca IR, ano declarado nem segurança. **Para o Claude (chat) revisar.**
+
+**Escolhas do Roberto (20/dez, na tarefa, "Seguir as propostas")**
+1. 13º entra na regra dos 10%.
+2. Adiantamento conta uma vez só, no holerite do fechamento, sobre o líquido do mês inteiro.
+3. **Achado fora da spec, aceito por ele:** o holerite grava IR e INSS retidos como despesa (`ir_folha`, `inss_folha`, `ir_13`, `inss_13`, categoria `impostos`, `is_payslip`). Pelo critério do Dashboard eles entravam no gasto mensal e encolhiam os meses de reserva. Ficam fora do gasto da reserva. Plano de saúde, VT, VA/VR e previdência continuam dentro (a etapa "essencial", 2.3, é que decide).
+4. Período: as duas médias, últimos 3 meses FECHADOS (principal) e meses fechados do ano corrente (em janeiro, o ano anterior inteiro). O mês corrente nunca entra.
+5. Liquidez pré-marcada pelo tipo, ele corrige no ✎.
+
+**Banco (SQL Editor, 20/dez)**
+- `ativos.liquidez text` com check (`diaria`, `diaria_marcacao`, `vencimento` ou nulo). Coluna nova em tabela existente: conferido depois que `anon` segue sem privilégio de tabela nem de coluna em `ativos`, RLS ligada.
+- Lote: 27 ativos abertos marcados pelo tipo — tesouro e ação = `diaria_marcacao` (9); cdb, lca_lci, cra_cri, debenture = `vencimento` (18). Não havia poupança nem fundo abertos. Desfazer: `update ativos set liquidez = null where ativo = true` (antes eram todos nulos; a coluna não existia).
+
+**Feito**
+- `reserva.js` (novo, única cópia das regras): saldo das contas (tirado de `contas.html`, que agora o usa), gasto mensal, liquidez por tipo, reserva, meses, líquido do mês do holerite, meta do ano. Funções puras.
+- Investimentos: cartões "Reserva em meses" e "Meta de aplicação do ano" abaixo dos totais. Liquidez no cadastro (pré-escolhida pelo tipo; "outro" fica em branco) e no ✎; etiqueta na linha do ativo, amarela "liquidez?" quando falta.
+  - Reserva = liquidez diária + diária a mercado (com ressalva na tela) + papel `vencimento` já vencido + saldo das contas poupança e investimento + (correntes e carteira − margem do Fluxo, piso zero) − dívida dos cartões até hoje. `internacional` fora até a moeda estrangeira existir. Ativo sem liquidez fica fora, listado com aviso.
+  - Meta = 10% do líquido dos holerites do ano (data de pagamento), fora rescisão; aplicado = aplicações do ano lançadas pelo módulo (memo `Aplicação - `), como a spec pede.
+  - `?aplicar=valor&conta=id` abre o formulário de aplicação com valor e conta; nada é gravado.
+- Lançamentos › Holerite: caixa "Holerite de rescisão" (vai para o memo como `Holerite Rescisão Mmm/AA`; é a marca que tira da meta). Abaixo do Líquido, o líquido do mês inteiro (Líquido da tela + linhas de adiantamento) e os 10%. O botão "Registrar aplicação" só aparece depois de registrar o holerite e leva aos Investimentos com o valor. Rescisão: nenhuma sugestão. Trocar o rótulo de uma linha agora recalcula os totais (antes só o valor recalculava).
+- Contas: só passou a usar `JRReserva.movimentosContas`; 300 sorteios de lançamentos dão o mesmo saldo e o mesmo "a vencer" do código antigo.
+
+**Para o Claude (chat) revisar**
+- Pontos meus, fora do texto da spec: (a) a dívida dos cartões é descontada da reserva — fatura já gasta e ainda não paga sairia da conta corrente; (b) a margem aplica uma vez sobre correntes + carteira, e mora no aparelho (a mesma chave do Fluxo; aparelho sem Fluxo aberto usa o padrão); (c) a meta recalcula o líquido do mês somando o adiantamento abatido a partir do memo que o próprio holerite escreve (`líquido de adiantamento de R$ …`, `líquido de 1ª parcela de R$ …`) — sem campo novo, como a spec preferiu, mas depende do memo não ser editado; (d) "aplicado" ignora transferência para a conta poupança feita pela aba Transferência.
+- Testes (fora do repo): `reserva.test.cjs`, 20 conferências, incluindo os 7 critérios da spec; `contas-equiv.test.cjs`; telas no Chrome com o arquivo publicado + patch (SHA conferido) e dados fictícios: em 320, 393 e 1200px os cartões não rolam para o lado; ✎ e cadastro gravam a liquidez; o holerite sugere uma vez com adiantamento, nada em rescisão, memo de rescisão certo.
+
+**Aberto**
+- Etapa 2.3 (essencial x total) não feita, como a ordem da spec manda.
+- Conta da Wise fora da reserva até a moeda estrangeira.
+
+**Cuidado**
+- No quadro de teste de 393px, Lançamentos rola uns 19px para o lado pela faixa de abas, igual na versão anterior. Em 19/dez o Claude mediu essa tela sem rolagem; pode ser do quadro de teste. Não mexido.
 
 ## 2026-12-20 (tarde) — Duet: botões que gravam dados com 44px no celular (financiamentos.html, investimentos.html e contas.html v2026.12.20-a)
 
