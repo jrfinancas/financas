@@ -2,6 +2,20 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-20 (tarde) — Duet: duas conferências da revisão de 19/dez (selo do vale e rendimento da poupança)
+
+Nada publicado no app. Uma linha nova no banco (tabela `categorias`). Itens 5 e 7 da `claude/revisao-19-dez.md`.
+
+**Feito**
+- Selo de IR do vale (item 5), só leitura: `categorias` tem `despesas-trabalho / nao_reembolsaveis` com `dedutivel = false` (a linha-mãe e `reembolsaveis` também). `dedutivelDespesa` decide a despesa só pela linha categoria|subcategoria, então o painel de IR de 2026 não muda com a troca de 18/12. Os lançamentos de 2026 nas duas subcategorias de Despesas do Trabalho estão todos com `is_deductible = false`. Selos de despesa ligados hoje: saúde (dentista, exames_laboratorio, fisioterapeuta, hospital, medicos, plano_saude, psicologo), impostos/inss_folha, educacao/mensalidade.
+- Rendimento da poupança (item 7, decisão do Roberto em 20/12): o crédito mensal da Poupança Santander entra como receita em **Outras Entradas › Rendimento de Poupança**, normalmente pela Conciliação quando o crédito aparecer na leitura do banco. Criada a subcategoria `outras-entradas / rendimento_de_poupanca`, rótulo "Rendimento de Poupança", `tipo income`, `dedutivel = false`, ativa, ordem 20 — os mesmos campos que a tela de Categorias grava. Sem rendimento automático no app.
+
+**Para o Claude (chat) revisar** (vizinho do gatilho 1, sem selo)
+- `rendimentoDeclaravel('outras-entradas','rendimento_de_poupanca')` = falso (mãe e filha sem selo): não entra no quadro de rendimentos do painel de IR, como acontecia quando a poupança era ativo em Investimentos. `marcaDed` da Conciliação dá falso. Rendimento de poupança é isento; o painel não separa tributável de isento, por isso a subcategoria fica sem selo.
+
+**Cuidado**
+- Achado lateral, ano já declarado (gatilho 2), não mexido: em 2022, 2023 e 2024 alguns lançamentos de `despesas-trabalho / reembolsaveis` têm a marca gravada antiga `is_deductible = true`. O painel e o CSV do IR recalculam pela tabela e não os deduzem; o efeito é só a etiqueta "IR" na lista do histórico desses anos.
+
 ## 2026-12-20 (manhã) — Duet: Open Finance, fase B recebida; portão ainda não cumprido; vencimento da XP
 
 Nada publicado no app nem no banco.
