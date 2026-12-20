@@ -85,6 +85,13 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 /* 20/dez/26 (revisao-20-dez.md secao 4): Editar e Remover mediam 32px e
    Limpar 41px no celular. Ate 560px, alvo de 44px e 8px entre Editar e Remover. */
 @media(max-width:560px){.conta-act,.bclear{min-height:44px}.conta-acts{gap:8px}}
+/* JANELA de Nova conta / Editar (20/dez/26): o fundo escuro rola, a janela
+   fica centrada quando cabe e comeca no topo quando nao cabe; com ela aberta
+   a pagina de tras nao rola. Mesmo padrao de Investimentos e Financiamentos. */
+.mfundo{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-bottom:max(20px,env(safe-area-inset-bottom))!important}
+.mfundo>div{margin:auto 0;flex:none}
+html:has(.mfundo[style*="display: flex"]),body:has(.mfundo[style*="display: flex"]){overflow:hidden}
+.fechar-x{background:none;border:none;color:var(--muted);font-size:24px;line-height:1;cursor:pointer;min-width:44px;min-height:44px;margin:-10px -10px -10px 0}
 /* COLOR PICKER */
 .color-grid{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .color-btn{width:28px;height:28px;border-radius:50%;border:3px solid transparent;cursor:pointer;transition:border-color .2s}
@@ -152,9 +159,15 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
     <div id="bioUnsupported" style="display:none;font-size:12px;color:var(--yellow)">Este navegador/dispositivo não oferece Face ID ou Touch ID.</div>
   </div>
 
-  <!-- FORM NOVA CONTA -->
-  <div class="card">
-    <div class="card-title" id="formTitle">➕ Nova Conta</div>
+  <!-- FORM NOVA CONTA / EDITAR: em janela desde 20/dez/26 (pedido do Roberto,
+       como em Investimentos e Financiamentos). Antes ficava no topo da pagina
+       e o Editar rolava a tela ate ele. -->
+  <div id="contaModal" class="mfundo" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:500;align-items:flex-start;justify-content:center;padding:20px">
+  <div class="card" style="max-width:560px;width:100%;margin-bottom:0">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px">
+      <div class="card-title" id="formTitle" style="margin-bottom:0">➕ Nova Conta</div>
+      <button type="button" class="fechar-x" onclick="fecharConta()" aria-label="Fechar">×</button>
+    </div>
     <div class="fr">
       <div><label class="fl">Nome</label><input type="text" class="fi" id="cNome" placeholder="Ex: Nubank, Carteira..."></div>
       <div><label class="fl">Tipo</label><select class="fs" id="cTipo" onchange="onTipoChange()">
@@ -206,12 +219,14 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
     </div>
     <input type="hidden" id="cEditId">
     <button class="bsave" onclick="saveConta()">✓ Salvar Conta</button>
-    <button class="bclear" onclick="clearForm()">Limpar</button>
+    <button class="bclear" onclick="fecharConta()">Cancelar</button>
+  </div>
   </div>
 
   <!-- LISTA DE CONTAS -->
   <div class="card">
     <div class="card-title">Contas Cadastradas <span id="contaCount" style="color:var(--accent);text-transform:none;font-weight:400"></span></div>
+    <button class="bsave" onclick="novaConta()" style="margin-bottom:14px">➕ Nova conta</button>
     <div id="contaList"><div style="text-align:center;padding:20px;color:var(--muted)">⟳ Carregando...</div></div>
   </div>
 
@@ -274,7 +289,7 @@ const SBH={'apikey':KEY,
 // SALT e AUTH saíram: o PIN local foi substituído por sessão real (auth.js).
 // Restos do esquema antigo são limpos uma vez, para não ficar lixo no aparelho.
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.20-b';
+const APP_VERSION='v2026.12.20-c';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -590,7 +605,7 @@ async function saveConta(){
       await sbIns('contas',conta);
       toast('✓ Conta criada!','var(--green)','#0d0f14');
     }
-    clearForm();
+    fecharConta();
     loadContas();
   }catch(e){toast('✕ Erro: '+e.message,'var(--red)','white');}
 }
@@ -615,7 +630,7 @@ function editConta(id){
   }
   // Update color selection
   document.querySelectorAll('.color-btn').forEach(b=>{b.classList.toggle('sel',b.style.background===c.cor||b.style.backgroundColor===c.cor);});
-  window.scrollTo({top:0,behavior:'smooth'});
+  abrirConta();
 }
 
 async function delConta(id){
@@ -625,8 +640,15 @@ async function delConta(id){
   catch(e){toast('✕ Erro: '+e.message,'var(--red)','white');}
 }
 
+function abrirConta(){ document.getElementById('contaModal').style.display='flex'; }
+function novaConta(){ clearForm(); abrirConta(); }
+function fecharConta(){ document.getElementById('contaModal').style.display='none'; clearForm(); }
 function clearForm(){
-  ['cNome','cBanco','cSaldo','cFechamento','cVencimento','cLimite','cEditId'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
+  ['cNome','cBanco','cSaldo','cFechamento','cVencimento','cLimite','cEditId','cEncerra'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
+  // Encerramento, data de partida e IOF tambem voltam ao padrao: com a janela,
+  // "Nova conta" depois de um Editar herdava esses tres campos da conta editada.
+  document.getElementById('cDataBase').value='2026-05-01';
+  document.getElementById('cSemIof').checked=false;
   document.getElementById('cTipo').value='corrente';
   document.getElementById('cCor').value='#4f8ef7';
   document.getElementById('cCartaoFields').style.display='none';

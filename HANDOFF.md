@@ -2,6 +2,15 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-20 (noite, 2) — Duet: Contas edita em janela (contas.html v2026.12.20-c)
+
+Pedido do Roberto (20/12, 17h58: "Mudar para janela"), depois de testar no iPhone. Camada 3, nenhum dos três gatilhos.
+
+**Feito**
+- O formulário de Nova conta / Editar saiu do topo da página e virou janela (`#contaModal`, mesma classe `mfundo` de Investimentos e Financiamentos: o fundo rola, a caixa fica no topo quando não cabe, a página de trás trava). Na lista, botão "➕ Nova conta". Editar abre a janela preenchida (antes rolava a tela até o topo). Salvar fecha a janela; "Limpar" virou "Cancelar" (fecha e limpa) e há × de 44x44.
+- Defeito antigo corrigido junto: `clearForm` não limpava Encerramento, data de partida nem "Isenta de IOF"; com a janela, "Nova conta" depois de um Editar herdaria esses três da conta editada. Agora voltam ao padrão (vazio, 2026-05-01, desmarcado).
+- Conferência no Chrome, quadros de 320x560, 393x660, 402x700, 430x740, 440x760 e 1200x900, dados fictícios, arquivo testado = publicado (SHA-256): janela fechada ao abrir a tela; Editar traz os campos (inclusive Encerramento, IOF e os de cartão); Salvar e Cancelar alcançáveis rolando; página de trás travada; Cancelar e × fecham; Nova conta depois de Editar vem limpa; sem rolagem lateral.
+
 ## 2026-12-20 (noite) — Duet: janelas que não rolavam no iPhone (investimentos.html v2026.12.20-d, financiamentos.html v2026.12.20-b)
 
 Pedido do Roberto (20/12, 17h52), testando no iPhone: a janela do ✎ em Investimentos e a do Pagar em Financiamentos não deixavam rolar até o fim; a página de trás rolava no lugar. Camada 3, nenhum dos três gatilhos.
