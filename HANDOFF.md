@@ -2,6 +2,20 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-20 (noite) — Duet: janelas que não rolavam no iPhone (investimentos.html v2026.12.20-d, financiamentos.html v2026.12.20-b)
+
+Pedido do Roberto (20/12, 17h52), testando no iPhone: a janela do ✎ em Investimentos e a do Pagar em Financiamentos não deixavam rolar até o fim; a página de trás rolava no lugar. Camada 3, nenhum dos três gatilhos.
+
+**Causa**
+- As janelas são um fundo fixo com a caixa centrada (`align-items:center`). Quando a caixa passa da altura da tela, centrar empurra o topo para fora (medido em 393x660: ✎ com o topo em −147px, Pagar em −63px) e nada rola, porque o fundo não tinha rolagem e a caixa não tinha altura máxima. As outras janelas tinham `max-height:90vh` com rolagem interna, que no iPhone fica maior que a área visível.
+
+**Feito**
+- As seis janelas das duas telas (resgate, movimentos, cupom, ✎ valor de mercado; pagar, eventos) ganharam a classe `mfundo`: o fundo escuro rola (`overflow-y:auto`, `overscroll-behavior:contain`), a caixa usa `margin:auto 0` em vez de centrar pelo flex (centrada quando cabe, começa no topo quando não cabe) e perdeu o `max-height:90vh`, para haver uma rolagem só. Com uma janela aberta, a página de trás não rola (`html:has(...)`/`body:has(...)` com `overflow:hidden`). Folga embaixo para a barra do iPhone (`safe-area-inset-bottom`).
+- Conferência no Chrome, quadros do tamanho da área visível do iPhone (393x660, 402x700, 430x740, 440x760) e 1200x900, arquivo testado = publicado (SHA-256): antes, ✎ e Pagar com o topo fora da tela e o botão Registrar/Salvar inalcançável; agora topo a 20px, botão alcançável rolando, página de trás travada. Em 1200x900, posição das janelas idêntica à anterior.
+
+**Aberto**
+- Contas edita no formulário do topo da página (não em janela). O Roberto comentou que prefere o estilo de janela; perguntado se quer a edição de Contas numa janela.
+
 ## 2026-12-20 (noite) — Duet: reserva em meses corrigida (reserva.js v2026.12.20-b, investimentos.html v2026.12.20-c)
 
 Pedido do Roberto (20/dez, na tarefa): a reserva dava 23 meses e ele desconfiou da previdência e das transferências. Conferido no banco: as duas suspeitas estavam certas. **Para o Claude (chat) revisar.**

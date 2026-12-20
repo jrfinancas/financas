@@ -187,6 +187,14 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
   .btn{min-height:44px}
   #mvConfirma button{min-height:44px}
 }
+/* JANELAS (20/dez/26): no iPhone a janela do ✎ e a do Pagar passavam da
+   altura da tela e o fim dela nao rolava (a pagina de tras rolava no lugar).
+   Agora quem rola e o fundo escuro; a janela fica centrada quando cabe e
+   comeca no topo quando nao cabe (margem automatica nao fica negativa).
+   Com uma janela aberta, a pagina de tras nao rola. */
+.mfundo{overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding-bottom:max(20px,env(safe-area-inset-bottom))!important}
+.mfundo>div{margin:auto 0;flex:none}
+html:has(.mfundo[style*="display: flex"]),body:has(.mfundo[style*="display: flex"]){overflow:hidden}
 </style>
 </head>
 <body>
@@ -350,8 +358,8 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 </div>
 
 
-<div id="resgModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:500;align-items:center;justify-content:center;padding:20px">
-  <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:20px;max-width:460px;width:100%;max-height:90vh;overflow:auto">
+<div id="resgModal" class="mfundo" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:500;align-items:flex-start;justify-content:center;padding:20px">
+  <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:20px;max-width:460px;width:100%">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
       <div class="card-title" style="margin-bottom:0">↩ Registrar resgate</div>
       <button onclick="fecharResgate()" style="background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer">×</button>
@@ -381,8 +389,8 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 </div>
 
 
-<div id="movsModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:500;align-items:center;justify-content:center;padding:20px">
-  <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:20px;max-width:560px;width:100%;max-height:90vh;overflow:auto">
+<div id="movsModal" class="mfundo" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:500;align-items:flex-start;justify-content:center;padding:20px">
+  <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:20px;max-width:560px;width:100%">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
       <div class="card-title" style="margin-bottom:0">☰ Movimentos do ativo</div>
       <button onclick="fecharMovs()" style="background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer">×</button>
@@ -393,8 +401,8 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
   </div>
 </div>
 
-<div id="cupomModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:500;align-items:center;justify-content:center;padding:20px">
-  <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:20px;max-width:460px;width:100%;max-height:90vh;overflow:auto">
+<div id="cupomModal" class="mfundo" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:500;align-items:flex-start;justify-content:center;padding:20px">
+  <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:20px;max-width:460px;width:100%">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
       <div class="card-title" style="margin-bottom:0">💰 Cupom / juros recebidos</div>
       <button onclick="fecharCupom()" style="background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer">×</button>
@@ -420,7 +428,7 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
   </div>
 </div>
 
-<div id="ajusteModal" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:500;align-items:center;justify-content:center;padding:20px">
+<div id="ajusteModal" class="mfundo" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.75);z-index:500;align-items:flex-start;justify-content:center;padding:20px">
   <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:20px;max-width:420px;width:100%">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
       <div class="card-title" style="margin-bottom:0">✎ Valor de mercado</div>
@@ -546,7 +554,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.20-c';
+const APP_VERSION='v2026.12.20-d';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
