@@ -546,7 +546,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.20-b';
+const APP_VERSION='v2026.12.20-c';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -990,12 +990,11 @@ async function carregarReserva(){
 function renderReserva(){
   if(!_RES) return;
   const {gasto,res,meta,ano}=_RES;
-  const m3=JRReserva.meses(res.total,gasto.tres.valor), mA=JRReserva.meses(res.total,gasto.ano.valor);
-  const per3=fmtMo(gasto.tres.meses[0])+' a '+fmtMo(gasto.tres.meses[2]);
+  const m6=JRReserva.meses(res.total,gasto.valor);
+  const per=fmtMo(gasto.meses[0])+' a '+fmtMo(gasto.meses[gasto.meses.length-1]);
   const lin=(a,b)=>'<div class="res-lin"><span>'+a+'</span><span>'+b+'</span></div>';
   let h='<div class="res-top">'
-    +'<div><div class="res-big">'+fmtMeses(m3)+'<small>meses</small></div><div class="res-lbl">no gasto dos últimos 3 meses ('+esc(per3)+')</div></div>'
-    +'<div><div class="res-sec">'+fmtMeses(mA)+' <small style="font-size:12px;color:var(--muted)">meses</small></div><div class="res-lbl">na média de '+esc(gasto.ano.ano)+' ('+gasto.ano.nMeses+' '+(gasto.ano.nMeses===1?'mês fechado':'meses fechados')+')</div></div>'
+    +'<div><div class="res-big">'+fmtMeses(m6)+'<small>meses</small></div><div class="res-lbl">no gasto médio dos últimos '+gasto.n+' meses ('+esc(per)+')</div></div>'
     +'</div>';
   h+=lin('<b style="color:var(--text)">Dá para resgatar</b>','<b style="color:var(--text)">R$ '+fmt(res.total)+'</b>');
   if(res.diaria) h+=lin('Aplicações com resgate diário','R$ '+fmt(res.diaria));
@@ -1004,8 +1003,12 @@ function renderReserva(){
   if(res.poupInv) h+=lin('Poupança e saldo nas contas de investimento','R$ '+fmt(res.poupInv));
   h+=lin('Contas correntes e carteira acima da margem de R$ '+fmt(res.margem),'R$ '+fmt(res.correntesLivre));
   if(res.cartoes) h+=lin('Menos faturas de cartão em aberto','− R$ '+fmt(res.cartoes));
-  h+=lin('Gasto mensal, últimos 3 meses','R$ '+fmt(gasto.tres.valor));
-  h+=lin('Gasto mensal, média de '+esc(gasto.ano.ano),'R$ '+fmt(gasto.ano.valor));
+  h+=lin('Gasto médio por mês ('+esc(per)+')','R$ '+fmt(gasto.valor));
+  if(gasto.semCategoria.n){
+    h+='<div class="res-aviso">⚠ '+gasto.semCategoria.n+' '+(gasto.semCategoria.n===1?'saída sem categoria entra':'saídas sem categoria entram')
+      +' no gasto desse período (R$ '+fmt(gasto.semCategoria.valor)+'). Se for aplicação ou dinheiro indo para outra conta sua, classifique como Transferência nos Lançamentos.</div>';
+  }
+  if(res.previdencia) h+='<div class="res-nota">Fora da conta: R$ '+fmt(res.previdencia)+' de previdência. O resgate depende da carência do plano e, no PGBL, o imposto incide sobre o valor total.</div>';
   if(res.presos) h+='<div class="res-nota">Fora da conta: R$ '+fmt(res.presos)+' em papéis que só resgatam no vencimento.</div>';
   if(res.marcacao) h+='<div class="res-nota">O valor a preço de mercado pode ser menor no dia do resgate.</div>';
   if(res.semLiquidez.length){

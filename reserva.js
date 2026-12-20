@@ -1,6 +1,6 @@
 /* ============================================================
    reserva.js — meses de reserva e regra dos 10% do líquido
-   v2026.12.20-a
+   v2026.12.20-b
 
    Especificação: claude/regra-dos-10-e-meses-de-reserva.md (19/dez/2026),
    com as escolhas do Roberto em 20/dez:
@@ -9,8 +9,9 @@
         sobre o líquido do mês inteiro (adiantamento + saldo);
      3. IR e INSS retidos no holerite (inclusive os do 13º) ficam FORA do
         gasto mensal da reserva: somem junto com o salário;
-     4. o gasto mostra duas médias: últimos 3 meses fechados (principal) e
-        os meses fechados do ano;
+     4. gasto = média dos últimos 6 meses fechados (decisão dele na conversa
+        com o Claude do chat, 20/dez, depois da primeira versão com 3 meses
+        e a média do ano: 6 meses cobre o período na empresa atual);
      5. liquidez por ativo, pré-marcada pelo tipo e corrigida por ele no ✎.
    A rescisão fica inteira fora da regra (decisão dele, 19/dez).
 
@@ -84,32 +85,29 @@
     m -= n; while (m < 1) { m += 12; y--; }
     return y + '-' + String(m).padStart(2, '0');
   }
-  // txs: despesas desde o início do ano anterior até hoje (a função filtra).
-  // Devolve as duas médias, só com meses FECHADOS (o mês corrente não conta).
-  function gastoMensal(txs, hoje) {
+  // txs: despesas dos últimos meses (a função filtra). Média dos últimos
+  // N meses FECHADOS (o mês corrente não conta). Devolve também as despesas
+  // SEM CATEGORIA do período: entram no gasto, mas em 20/dez a maioria delas
+  // era aplicação e movimento entre contas lançados sem categoria, então a
+  // tela avisa para o Roberto classificar.
+  const MESES_GASTO = 6;
+  function gastoMensal(txs, hoje, n) {
+    n = n || MESES_GASTO;
     const mesHoje = hoje.slice(0, 7);
-    const porMes = {};
+    const meses = []; for (let k = n; k >= 1; k--) meses.push(mesAnterior(mesHoje, k));
+    const porMes = {}; let semCat = 0, nSemCat = 0;
     for (const t of txs) {
       if (!contaNoGasto(t)) continue;
       const ym = String(t.date || '').slice(0, 7);
-      if (!ym || ym >= mesHoje) continue;
-      porMes[ym] = (porMes[ym] || 0) + parseFloat(t.amount || 0);
+      if (!meses.includes(ym)) continue;
+      const v = parseFloat(t.amount || 0);
+      porMes[ym] = (porMes[ym] || 0) + v;
+      if (!t.category) { semCat += v; nSemCat++; }
     }
     const r2 = v => Math.round(v * 100) / 100;
-    const tres = [1, 2, 3].map(n => mesAnterior(mesHoje, n));
-    const somaTres = tres.reduce((s, ym) => s + (porMes[ym] || 0), 0);
-    // Ano: meses fechados do ano corrente. Em janeiro ainda não há nenhum,
-    // então usa o ano anterior inteiro.
-    let ano = hoje.slice(0, 4), mesesAno = [];
-    const ultimo = Number(hoje.slice(5, 7)) - 1;
-    if (ultimo >= 1) { for (let m = 1; m <= ultimo; m++) mesesAno.push(ano + '-' + String(m).padStart(2, '0')); }
-    else { ano = String(Number(ano) - 1); for (let m = 1; m <= 12; m++) mesesAno.push(ano + '-' + String(m).padStart(2, '0')); }
-    const somaAno = mesesAno.reduce((s, ym) => s + (porMes[ym] || 0), 0);
-    return {
-      tres: { valor: r2(somaTres / 3), meses: tres.slice().reverse() },
-      ano: { valor: r2(somaAno / mesesAno.length), ano: ano, nMeses: mesesAno.length },
-      porMes: porMes
-    };
+    const soma = meses.reduce((s, ym) => s + (porMes[ym] || 0), 0);
+    return { valor: r2(soma / n), meses: meses, n: n, porMes: porMes,
+      semCategoria: { n: nSemCat, valor: r2(semCat) } };
   }
 
   // ---------- Liquidez dos ativos ----------
@@ -145,10 +143,15 @@
         else presos += v;
       } else semLiquidez.push({ id: a.id, nome: a.nome, valor: v });
     }
-    let poupInv = 0, correntes = 0, cartoes = 0;
+    let poupInv = 0, correntes = 0, cartoes = 0, previdencia = 0;
     for (const c of contas) {
       if (c.data_encerramento) continue;
       const s = parseFloat(c.saldo || 0);
+      // Previdência (PGBL/VGBL) não é reserva: o resgate só vale depois da
+      // carência do plano e, no PGBL, o IR incide sobre o valor total.
+      // A conta é do tipo investimento; reconhecida pelo nome. 20/dez, pedido
+      // do Roberto. Fica fora da conta e aparece em linha própria.
+      if (ehPrevidencia(c)) { previdencia += s; continue; }
       if (c.tipo === 'poupanca' || c.tipo === 'investimento') poupInv += s;
       else if (c.tipo === 'corrente' || c.tipo === 'dinheiro') correntes += s;
       else if (c.tipo === 'cartao') cartoes += s;      // dívida: positivo = devendo
@@ -161,9 +164,12 @@
     return {
       total: r2(total), diaria: r2(diaria), marcacao: r2(marcacao), vencido: r2(vencido),
       presos: r2(presos), poupInv: r2(poupInv), correntes: r2(correntes),
-      correntesLivre: r2(correntesLivre), margem: r2(m), cartoes: r2(divida),
+      correntesLivre: r2(correntesLivre), margem: r2(m), cartoes: r2(divida), previdencia: r2(previdencia),
       semLiquidez: semLiquidez
     };
+  }
+  function ehPrevidencia(c) {
+    return /previd|pgbl|vgbl/i.test(String(c.id || '') + ' ' + String(c.nome || ''));
   }
   function meses(total, gasto) {
     if (!(gasto > 0)) return null;
@@ -220,7 +226,7 @@
       falta: r2(Math.max(0, meta - aplicado)), pct: meta > 0 ? Math.min(100, Math.round(aplicado / meta * 100)) : null };
   }
 
-  const api = { movimentosContas, saldoConta, contaNoGasto, gastoMensal, LIQUIDEZ, liquidezPorTipo,
+  const api = { movimentosContas, saldoConta, contaNoGasto, gastoMensal, ehPrevidencia, MESES_GASTO, LIQUIDEZ, liquidezPorTipo,
     reserva, meses, liquidoDoMes, dezPorCento, ehRescisao, abatidoNoMemo, metaDoAno, RETIDO_FOLHA };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   raiz.JRReserva = api;

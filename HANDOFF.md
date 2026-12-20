@@ -2,6 +2,23 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-20 (noite) — Duet: reserva em meses corrigida (reserva.js v2026.12.20-b, investimentos.html v2026.12.20-c)
+
+Pedido do Roberto (20/dez, na tarefa): a reserva dava 23 meses e ele desconfiou da previdência e das transferências. Conferido no banco: as duas suspeitas estavam certas. **Para o Claude (chat) revisar.**
+
+**Feito**
+- Previdência fora da reserva. A conta `previdencia-pgbl` é do tipo `investimento`, sem data de partida, com o saldo no `saldo_inicial`, e entrava inteira em "Poupança e saldo nas contas de investimento" — era quase toda a reserva. Agora conta com `previd`, `pgbl` ou `vgbl` no id ou no nome sai da soma e aparece numa nota "fora da conta". Motivo (Susep): resgate só depois da carência do plano (total: 60 dias a 60 meses; parcial: até 6 meses) e, no PGBL, IR sobre o valor total resgatado. Reconhecer pelo nome é frágil: se aparecer outra previdência, o melhor é um tipo de conta próprio.
+- Gasto = média dos últimos **6** meses fechados (decisão do Roberto na conversa com o Claude do chat, 20/dez, registrada na spec depois da primeira publicação, que usava 3 meses e a média do ano). A média do ano saiu da tela.
+- Aviso na tela quando há despesa **sem categoria** no período: ela entra no gasto, e o aviso pede para classificar.
+
+**Achado, fora da fila até agora: despesas sem categoria que são transferência**
+- Jun–nov/2026: 29 despesas com categoria vazia somam a maior parte do "gasto" que não é gasto. 11 são aplicações e movimentos entre contas (fornecedor "Transferência" ou memo "Aplicação - …"/"Registro de aplicação na conciliação"), nas contas santander-cc, daycoval e xp-19612880-8226. As outras 18 saem da santander-cc com fornecedor "Transferência" e podem ser pagamento a pessoas ou movimento entre contas — só o Roberto sabe.
+- Efeito: o Dashboard filtra `category !== 'transferencia'`, então categoria vazia passa e infla a "Média Mensal" de despesas do Dashboard do mesmo jeito. A reserva agora avisa; o Dashboard não.
+- Origem provável: aplicações registradas por caminhos antigos (conciliação antes do módulo, aplicação com a categoria em branco). Vale procurar onde ainda nasce lançamento de despesa sem categoria.
+- Correção de dado (camada 1): pedida ao Roberto na tarefa; nada alterado ainda.
+
+**Testes (fora do repo):** `reserva.test.cjs` 23 conferências (6 meses, janela que atravessa o ano, sem categoria contada, previdência fora); `contas-equiv.test.cjs` 300 sorteios; tela no Chrome com o arquivo publicado + patch (SHA conferido) em 320, 393 e 1200px, sem rolar para o lado.
+
 ## 2026-12-20 (tarde, 3) — Duet: duas conferências da revisão de 19/dez (selo do vale e rendimento da poupança)
 
 Nada publicado no app. Uma linha nova no banco (tabela `categorias`). Itens 5 e 7 da `claude/revisao-19-dez.md`.
