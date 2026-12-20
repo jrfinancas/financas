@@ -2,6 +2,20 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-20 (manhã) — Duet: Open Finance, fase B recebida; portão ainda não cumprido; vencimento da XP
+
+Nada publicado no app nem no banco.
+
+**Feito**
+- Lida a especificação da fase B (`claude/open-finance-fase-b-faturas.md`, 19/dez). Corrige a linha "Fase B: esperar a especificação" do bloco de 18/dez (noite): a especificação chegou em 19/dez de manhã.
+- Portão (fase A estável por alguns dias seguidos): conferido em `of_leituras`. Leitura agendada de 19/12 verde nas três conexões (Santander e as duas da XP), mais as duas leituras manuais verdes de 18/12. A de 20/12 ainda não rodou. Uma leitura agendada não é "alguns dias": a fase B começa depois de mais duas leituras agendadas verdes seguidas.
+
+**Para o Claude (chat) revisar**
+- Item da fila de 19/dez "âncora da autorização das duas conexões da XP — Roberto": as duas conexões da XP gravam `consent_expira_em` = 31/12/9999 (autorização sem prazo, informada pela própria conexão). `ofVencimento` usa essa data quando ela vem e só cai na âncora (`autorizacao_desde`) quando ela é nula, que é o caso do Santander. Então a âncora de 18/12 da XP não alimenta aviso nenhum, e não precisa da data do Roberto. Se a autorização da XP cair um dia, a leitura falha e o aviso de falha diário pega.
+
+**Aberto**
+- Fase B: começar quando o portão passar. A tabela nova de faturas (seção 6.2) é gatilho 3: vai em ramo de revisão, com o sim do Roberto antes de executar.
+
 ## 2026-12-19 (noite) — Duet: três correções de 19/12 e papéis sem vencimento (investimentos.html v2026.12.19-d, financiamentos.html v2026.12.19-b, contas.html v2026.12.19-a)
 
 Especificação: `claude/tres-correcoes-19-dez.md` (itens 1-B, 1-A, 3 e 2, nessa ordem). Nenhum dos três gatilhos. **Para o Claude (chat) revisar** — o Roberto pediu revisão desta publicação.
