@@ -139,7 +139,9 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 .venc-box.forte .venc-tit{color:var(--red)}
 .venc-box.leve .venc-tit{color:var(--yellow)}
 .venc-it{font-size:12px;padding:6px 0;border-top:1px solid rgba(255,255,255,.05);display:flex;justify-content:space-between;gap:10px;align-items:center}
-.venc-it .vn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* 20/dez/26 (revisao-20-dez.md secao 4): o nome da carteira e o valor eram
+   cortados em algumas larguras. A linha quebra em vez de cortar. */
+.venc-it .vn{min-width:0;white-space:normal;overflow-wrap:anywhere}
 .venc-it .vb{flex:none;cursor:pointer;color:var(--accent);font-size:11.5px;white-space:nowrap}
 .vprop{cursor:pointer;color:var(--accent);font-weight:500}
 .venc-nota{font-size:11px;color:var(--muted);margin-top:6px;line-height:1.5}
@@ -180,6 +182,10 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
      topo) abrem o resgate com valor proposto: tambem alvo de 44px */
   .at-row .vprop{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;margin-left:2px;border-radius:10px;background:var(--surface2)}
   .venc-it .vb{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border-radius:10px;background:var(--surface2)}
+  /* 20/dez/26 (revisao-20-dez.md secao 4): "Atualizar carteira" (36px) e os
+     botoes dos modais que gravam (Registrar, Salvar, Excluir) com 44px */
+  .btn{min-height:44px}
+  #mvConfirma button{min-height:44px}
 }
 </style>
 </head>
@@ -540,7 +546,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.20-a';
+const APP_VERSION='v2026.12.20-b';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------

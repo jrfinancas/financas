@@ -16,9 +16,13 @@ Nada publicado no app. Uma linha nova no banco (tabela `categorias`). Itens 5 e 
 **Cuidado**
 - Achado lateral, ano já declarado (gatilho 2), não mexido: em 2022, 2023 e 2024 alguns lançamentos de `despesas-trabalho / reembolsaveis` têm a marca gravada antiga `is_deductible = true`. O painel e o CSV do IR recalculam pela tabela e não os deduzem; o efeito é só a etiqueta "IR" na lista do histórico desses anos.
 
-## 2026-12-20 (tarde) — Duet: meses de reserva e regra dos 10% (reserva.js v2026.12.20-a novo; investimentos.html, lancamentos.html, contas.html v2026.12.20-a)
+## 2026-12-20 (tarde) — Duet: meses de reserva e regra dos 10% (reserva.js v2026.12.20-a novo; lancamentos.html v2026.12.20-a; investimentos.html e contas.html v2026.12.20-b)
 
 Especificação: `claude/regra-dos-10-e-meses-de-reserva.md` (19/dez). Camada 2. Nenhum dos três gatilhos: não toca IR, ano declarado nem segurança. **Para o Claude (chat) revisar.**
+
+**Colisão de publicação, 20/12 ~19h46 UTC (corrigida)**
+- Duas sessões publicaram pelo site com 18 segundos de diferença. O commit `7983472` (este bloco) partiu de `b7a4614` e sobrescreveu, sem conflito nem aviso, o que `0f9c755` (botões de 44px) tinha posto em `investimentos.html` e `contas.html`. O HANDOFF foi reconciliado pela outra sessão (`1bace2f`, `1d85bc9`). A publicação seguinte a este bloco repõe as mudanças de `0f9c755` nas duas telas, junto com as minhas, e sobe a versão delas para v2026.12.20-b. `financiamentos.html` não foi tocado por mim.
+- Lição: clonar de novo imediatamente antes do upload e conferir que o HEAD é o de partida; se mudou, refazer em cima.
 
 **Escolhas do Roberto (20/dez, na tarefa, "Seguir as propostas")**
 1. 13º entra na regra dos 10%.
