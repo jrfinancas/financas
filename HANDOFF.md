@@ -31,6 +31,11 @@ Pedido do Roberto (20/dez, na tarefa): a reserva dava 23 meses e ele desconfiou 
 - Origem provável: aplicações registradas por caminhos antigos (conciliação antes do módulo, aplicação com a categoria em branco). Vale procurar onde ainda nasce lançamento de despesa sem categoria.
 - Correção de dado (camada 1): pedida ao Roberto na tarefa; nada alterado ainda.
 
+**Lote de dado (camada 1), registrado antes de executar — 20/12 ~18h SP**
+- Com a palavra do Roberto ("todas essas transações são transferência entre contas, não podem ser consideradas como gasto"): as 29 despesas de jun–nov/2026 com categoria vazia passam para `transferencia`. Só a categoria muda; valor, conta, data e tipo ficam. Todas eram não dedutíveis e sem subcategoria, de 2026: nenhum gatilho de IR nem de ano declarado.
+- Desfazer: voltar a categoria a vazia nos mesmos 29 ids — a lista está nas notas da tarefa, fora do repositório.
+- Fora do lote, sem a palavra dele: 7 despesas sem categoria em mai/2026, 2 em dez/2026 e 6 receitas sem categoria em 2026.
+
 **Testes (fora do repo):** `reserva.test.cjs` 23 conferências (6 meses, janela que atravessa o ano, sem categoria contada, previdência fora); `contas-equiv.test.cjs` 300 sorteios; tela no Chrome com o arquivo publicado + patch (SHA conferido) em 320, 393 e 1200px, sem rolar para o lado.
 
 ## 2026-12-20 (tarde, 3) — Duet: duas conferências da revisão de 19/dez (selo do vale e rendimento da poupança)
