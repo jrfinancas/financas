@@ -103,6 +103,10 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 .bar{height:6px;background:var(--surface2);border-radius:4px;overflow:hidden;margin-top:6px}
 .bar i{display:block;height:100%;background:var(--green)}
 @media(max-width:820px){.pr-hd,.pr-row{grid-template-columns:38px 78px 1fr 90px}.pr-hd .hm,.pr-row .hm{display:none}.fr2{grid-template-columns:1fr}}
+/* CELULAR (20/dez/26, revisao-20-dez.md secao 4): Pagar, lancar no caixa,
+   Amortizacao extraordinaria, Carencia, Ajustar saldo e os botoes dos modais
+   mediam 36-38px de altura. Ate 560px todo .btn tem alvo de 44px. */
+@media(max-width:560px){.btn{min-height:44px}}
 </style>
 </head>
 <body>
@@ -226,7 +230,7 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
   <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:20px;max-width:440px;width:100%">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
       <div class="card-title" style="margin-bottom:0" id="pgTitulo">✓ Pagar parcela</div>
-      <button onclick="fecharPag()" style="background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer">×</button>
+      <button onpointerdown="_pgFechando=true" onclick="fecharPag()" style="background:none;border:none;color:var(--muted);font-size:22px;cursor:pointer">×</button>
     </div>
     <div id="pgInfo" class="sub" style="margin-bottom:14px"></div>
     <div class="fr2">
@@ -249,7 +253,7 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
     <div id="pgResumo" style="background:var(--surface2);border-radius:10px;padding:12px;font-size:12px;line-height:1.7;margin:14px 0"></div>
     <div style="display:flex;gap:8px">
       <button class="btn pri alvo" style="flex:1" id="pgBtn" onclick="salvarPag()">✓ Registrar</button>
-      <button class="btn alvo" onclick="fecharPag()">Cancelar</button>
+      <button class="btn alvo" onpointerdown="_pgFechando=true" onclick="fecharPag()">Cancelar</button>
     </div>
   </div>
 </div>
@@ -313,7 +317,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.19-b';
+const APP_VERSION='v2026.12.20-a';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Chamada ao Supabase com erro legivel ----------
@@ -1042,7 +1046,13 @@ function quebraDivergeDaProposta(){
   });
 }
 let _pgFoco=null;   // {valor, guardar} no momento em que "Valor pago" ganhou o foco
+// Tocar no x ou no Cancelar do modal liga esta marca ANTES de o campo perder o
+// foco (o toque comeca antes da saida do campo). No Safari do iPhone o botao
+// tocado nao vem no evento de saida (revisao-20-dez.md, secao 3), entao so o
+// teste do botao de destino nao bastava e a pergunta aparecia ao fechar.
+let _pgFechando=false;
 function pgValorFoco(){
+  _pgFechando=false;
   if(!_pgParc) return;
   _pgFoco={valor:document.getElementById('pgValor').value, guardar:quebraDivergeDaProposta()};
 }
@@ -1056,7 +1066,7 @@ function pgValorSai(ev){
   if(!_pgParc || !f || !f.guardar) return;
   // saiu do campo para fechar o modal (× ou Cancelar): nada sera gravado
   const rt=ev&&ev.relatedTarget;
-  if(rt && /fecharPag\(/.test(rt.getAttribute('onclick')||'')) return;
+  if(_pgFechando || (rt && /fecharPag\(/.test(rt.getAttribute('onclick')||''))){ _pgFechando=false; calcPag(); return; }
   if(document.getElementById('pgValor').value===f.valor) return;
   if(confirm('Você mudou o valor pago. A quebra abaixo (juros, amortização, seguros, tarifa e saldo) foi conferida à mão.\n\nOK: descarta os valores conferidos e repropõe pelo valor novo.\nCancelar: mantém os valores conferidos.')) proporPag();
   else calcPag();

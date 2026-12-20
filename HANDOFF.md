@@ -2,19 +2,28 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
-## 2026-12-20 (tarde) — Duet: duas conferências da revisão de 19/dez (selo do vale e rendimento da poupança)
+## 2026-12-20 (tarde) — Duet: botões que gravam dados com 44px no celular (financiamentos.html, investimentos.html e contas.html v2026.12.20-a)
 
-Nada publicado no app. Uma linha nova no banco (tabela `categorias`). Itens 5 e 7 da `claude/revisao-19-dez.md`.
+Fonte: `claude/revisao-20-dez.md`, seções 3 e 4 e as três linhas "Duet" da fila (altura de 44px, pergunta do "Valor pago" ao fechar, corte do nome da carteira). Camada 3, nenhum dos três gatilhos. Só CSS e o modal de pagamento; nenhuma tabela, privilégio ou sessão tocada.
 
 **Feito**
-- Selo de IR do vale (item 5), só leitura: `categorias` tem `despesas-trabalho / nao_reembolsaveis` com `dedutivel = false` (a linha-mãe e `reembolsaveis` também). `dedutivelDespesa` decide a despesa só pela linha categoria|subcategoria, então o painel de IR de 2026 não muda com a troca de 18/12. Os lançamentos de 2026 nas duas subcategorias de Despesas do Trabalho estão todos com `is_deductible = false`. Selos de despesa ligados hoje: saúde (dentista, exames_laboratorio, fisioterapeuta, hospital, medicos, plano_saude, psicologo), impostos/inss_folha, educacao/mensalidade.
-- Rendimento da poupança (item 7, decisão do Roberto em 20/12): o crédito mensal da Poupança Santander entra como receita em **Outras Entradas › Rendimento de Poupança**, normalmente pela Conciliação quando o crédito aparecer na leitura do banco. Criada a subcategoria `outras-entradas / rendimento_de_poupanca`, rótulo "Rendimento de Poupança", `tipo income`, `dedutivel = false`, ativa, ordem 20 — os mesmos campos que a tela de Categorias grava. Sem rendimento automático no app.
+- Financiamentos, até 560px: todo `.btn` com `min-height:44px`. Cobre Pagar, "lançar no caixa", Amortização extraordinária, Carência / pausa, Ajustar saldo do extrato, Simular/Criar e o Registrar/Cancelar do modal de eventos (estes dois também mediam 36px; a revisão não os listou porque mediu só a página).
+- Investimentos, até 560px: `.btn` com 44px (Atualizar carteira e Registrar / Registrar resgate / Registrar cupom / Salvar dos modais) e os botões Excluir/Cancelar da confirmação de exclusão de movimento.
+- Contas, até 560px: Editar e Remover com 44px e 8px entre eles (antes 6px); Limpar com 44px.
+- Acima de 560px nada muda nas três telas (medido em 561 e 1200: alturas idênticas às da versão anterior).
+- Investimentos, caixa de aviso de vencimento: a linha do ativo (nome, carteira, vencimento e valor) quebra linha em vez de cortar, em todas as larguras.
+- Financiamentos, "Valor pago": tocar no × ou no Cancelar do modal liga uma marca no início do toque (`pointerdown`), antes de o campo perder o foco; `pgValorSai` não pergunta com a marca ligada. A sugestão da revisão (`document.activeElement` no `setTimeout(0)`) não serve no Safari: lá o botão tocado não recebe o foco. A marca é zerada ao voltar ao campo; se o toque for desistido sem fechar, a quebra conferida fica como estava (o mesmo que responder Cancelar à pergunta). O teste por `relatedTarget` continua para o computador.
 
-**Para o Claude (chat) revisar** (vizinho do gatilho 1, sem selo)
-- `rendimentoDeclaravel('outras-entradas','rendimento_de_poupanca')` = falso (mãe e filha sem selo): não entra no quadro de rendimentos do painel de IR, como acontecia quando a poupança era ativo em Investimentos. `marcaDed` da Conciliação dá falso. Rendimento de poupança é isento; o painel não separa tributável de isento, por isso a subcategoria fica sem selo.
+**Conferência**
+- Quadros de largura fixa no Chrome, página inteira, dados de teste fictícios com nomes longos, arquivo testado = o publicado (SHA-256): 320, 360, 393, 402, 430, 440, 480, 560, 561 e 1200px. Até 560: todos os botões acima com 44px, 8px entre vizinhos, nenhuma rolagem lateral nova (Financiamentos segue com os 13px conhecidos em 320, da lista de parcelas); nome da carteira não corta mais em nenhuma largura.
+- "Valor pago": os 10 casos do teste de 19/12 continuam certos; mais 5 casos novos (fechar pelo × sem o botão de destino no evento não pergunta e não mexe na quebra; sair tocando fora continua perguntando; toque desistido não apaga a pergunta seguinte; modal reaberto volta a perguntar). A versão anterior falha 3 deles.
 
-**Cuidado**
-- Achado lateral, ano já declarado (gatilho 2), não mexido: em 2022, 2023 e 2024 alguns lançamentos de `despesas-trabalho / reembolsaveis` têm a marca gravada antiga `is_deductible = true`. O painel e o CSV do IR recalculam pela tabela e não os deduzem; o efeito é só a etiqueta "IR" na lista do histórico desses anos.
+**Para o Claude (chat) revisar**
+- Camada 3. Conferir se a ampliação a todos os `.btn` (e não só aos cinco da revisão) está de acordo.
+
+**Aberto**
+- Os ✎ de "Corrigir a quebra desta parcela" na lista de parcelas de Financiamentos são texto clicável pequeno, não botão; não mexidos (abrem o modal, não gravam direto).
+- O × dos modais continua pequeno (não grava; o Cancelar ao lado tem 44px).
 
 ## 2026-12-20 (manhã) — Duet: Open Finance, fase B recebida; portão ainda não cumprido; vencimento da XP
 

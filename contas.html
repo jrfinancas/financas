@@ -81,6 +81,9 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 .conta-act{flex:1;padding:7px;border-radius:8px;border:none;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:500;cursor:pointer}
 .conta-act.edit{background:var(--surface);color:var(--muted);border:1px solid var(--border)}
 .conta-act.del{background:rgba(248,113,113,.1);color:var(--red)}
+/* 20/dez/26 (revisao-20-dez.md secao 4): Editar e Remover mediam 32px e
+   Limpar 41px no celular. Ate 560px, alvo de 44px e 8px entre Editar e Remover. */
+@media(max-width:560px){.conta-act,.bclear{min-height:44px}.conta-acts{gap:8px}}
 /* COLOR PICKER */
 .color-grid{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .color-btn{width:28px;height:28px;border-radius:50%;border:3px solid transparent;cursor:pointer;transition:border-color .2s}
@@ -270,7 +273,7 @@ const SBH={'apikey':KEY,
 // SALT e AUTH saíram: o PIN local foi substituído por sessão real (auth.js).
 // Restos do esquema antigo são limpos uma vez, para não ficar lixo no aparelho.
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.19-a';
+const APP_VERSION='v2026.12.20-a';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
