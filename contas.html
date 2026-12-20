@@ -2,6 +2,7 @@
 <html lang="pt-BR">
 <head>
 <script src="auth.js"></script>
+<script src="reserva.js"></script>
 <script>
 // Ao ABRIR o app numa nova sessao, comeca sempre pela tela de inicio.
 // Navegacao dentro da mesma sessao continua normal.
@@ -81,9 +82,6 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 .conta-act{flex:1;padding:7px;border-radius:8px;border:none;font-family:'DM Sans',sans-serif;font-size:12px;font-weight:500;cursor:pointer}
 .conta-act.edit{background:var(--surface);color:var(--muted);border:1px solid var(--border)}
 .conta-act.del{background:rgba(248,113,113,.1);color:var(--red)}
-/* 20/dez/26 (revisao-20-dez.md secao 4): Editar e Remover mediam 32px e
-   Limpar 41px no celular. Ate 560px, alvo de 44px e 8px entre Editar e Remover. */
-@media(max-width:560px){.conta-act,.bclear{min-height:44px}.conta-acts{gap:8px}}
 /* COLOR PICKER */
 .color-grid{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
 .color-btn{width:28px;height:28px;border-radius:50%;border:3px solid transparent;cursor:pointer;transition:border-color .2s}
@@ -492,50 +490,20 @@ function onTipoChange(){
 const HOJE_ISO = new Date().toISOString().slice(0,10);
 
 async function calcMovimentos(){
-  const mov={}; window._aVencer={};
-  const isCartao=(id)=>{ const c=contas.find(x=>x.id===id); return c && (c.tipo==='cartao'); };
+  // A regra do saldo mora em reserva.js (JRReserva.movimentosContas), a
+  // mesma que os Investimentos usam para os meses de reserva. 20/dez/2026.
   const desde=(contas.map(c=>c.data_base).filter(Boolean).sort()[0])||'2026-05-01';
-  let from=0;
+  let from=0, todos=[];
   while(true){
     const r=await sbGet('transactions',`date=gte.${desde}&select=date,account,amount,type,is_fatura_payment,fatura_cartao&limit=1000&offset=${from}`);
     if(!r.length) break;
-    r.forEach(t=>{
-      const cc=contas.find(x=>x.id===t.account);
-      if(cc && cc.data_encerramento && t.date > cc.data_encerramento) return;  // apos o encerramento, ignora
-      if(t.date > HOJE_ISO){          // parcelas futuras: fora do saldo, mostradas a parte
-        if(t.type!=='income' && !t.is_fatura_payment) window._aVencer[t.account]=(window._aVencer[t.account]||0)+parseFloat(t.amount||0);
-        return;
-      }
-      const val=parseFloat(t.amount||0);
-      const base=(contas.find(x=>x.id===t.account)||{}).data_base||'2026-05-01';
-
-      // Pagamento de fatura: sai da conta de origem E abate a divida do cartao
-      if(t.is_fatura_payment){
-        if(t.date>=base) mov[t.account]=(mov[t.account]||0)-val;      // dinheiro saiu
-        if(t.fatura_cartao){
-          const bc=(contas.find(x=>x.id===t.fatura_cartao)||{}).data_base||'2026-05-01';
-          if(t.date>=bc) mov[t.fatura_cartao]=(mov[t.fatura_cartao]||0)-val;  // divida caiu
-        }
-        return;
-      }
-
-      if(!contas.find(x=>x.id===t.account)) return;
-      if(t.date < base) return;
-
-      if(isCartao(t.account)){
-        // Divida: compra aumenta, estorno/credito diminui
-        mov[t.account]=(mov[t.account]||0)+(t.type==='income'?-val:val);
-      }else{
-        // Conta comum: transfer segue o sinal ja embutido no lancamento
-        if(t.type==='income') mov[t.account]=(mov[t.account]||0)+val;
-        else if(t.type==='expense') mov[t.account]=(mov[t.account]||0)-val;
-        else mov[t.account]=(mov[t.account]||0)-val;   // transfer = saida
-      }
-    });
+    todos=todos.concat(r);
     if(r.length<1000) break;
     from+=1000; if(from>30000) break;
   }
-  return mov;
+  const res=JRReserva.movimentosContas(contas, todos, HOJE_ISO);
+  window._aVencer=res.aVencer;
+  return res.mov;
 }
 
 function fmtD(d){ if(!d) return ''; const p=String(d).split('-'); return p[2]+'/'+p[1]+'/'+p[0].slice(2); }

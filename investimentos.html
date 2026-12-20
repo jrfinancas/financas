@@ -2,6 +2,7 @@
 <html lang="pt-BR">
 <head>
 <script src="auth.js"></script>
+<script src="reserva.js"></script>
 <script>
 // Ao ABRIR o app numa nova sessao, comeca sempre pela tela de inicio.
 // Navegacao dentro da mesma sessao continua normal.
@@ -106,6 +107,21 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 .trunc{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .at-sub{font-size:10px;color:var(--muted)}
 .at-num{text-align:right;font-variant-numeric:tabular-nums}
+/* Reserva em meses e meta dos 10% (regra-dos-10-e-meses-de-reserva.md) */
+.res-top{display:flex;gap:18px;flex-wrap:wrap;align-items:flex-end;margin:4px 0 10px}
+.res-big{font-family:'DM Serif Display',serif;font-size:30px;line-height:1}
+.res-big small{font-family:'DM Sans',sans-serif;font-size:12px;color:var(--muted);margin-left:4px}
+.res-sec{font-family:'DM Serif Display',serif;font-size:20px;line-height:1}
+.res-lbl{font-size:11px;color:var(--muted);margin-top:4px}
+.res-lin{display:flex;justify-content:space-between;gap:10px;font-size:12px;padding:4px 0;border-top:1px solid rgba(255,255,255,.05)}
+.res-lin span:first-child{color:var(--muted)}
+.res-lin span:last-child{white-space:nowrap}
+.res-aviso{font-size:11.5px;color:var(--yellow);margin-top:8px;line-height:1.45}
+.res-nota{font-size:10.5px;color:var(--muted);margin-top:8px;line-height:1.45}
+.res-bar{height:8px;border-radius:5px;background:var(--surface2);overflow:hidden;margin:8px 0 4px}
+.res-bar div{height:100%;background:var(--green)}
+.tag.liq{background:rgba(79,142,247,.12);color:var(--accent)}
+.tag.liq0{background:rgba(251,191,36,.12);color:var(--yellow)}
 .tag{font-size:9px;padding:1px 5px;border-radius:4px;background:var(--surface2);color:var(--muted);margin-left:5px}
 .tag.auto{background:rgba(52,211,153,.12);color:var(--green)}
 .tag.man{background:rgba(251,191,36,.12);color:var(--yellow)}
@@ -123,9 +139,7 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 .venc-box.forte .venc-tit{color:var(--red)}
 .venc-box.leve .venc-tit{color:var(--yellow)}
 .venc-it{font-size:12px;padding:6px 0;border-top:1px solid rgba(255,255,255,.05);display:flex;justify-content:space-between;gap:10px;align-items:center}
-/* 20/dez/26 (revisao-20-dez.md secao 4): o nome da carteira e o valor eram
-   cortados em algumas larguras. A linha quebra em vez de cortar. */
-.venc-it .vn{min-width:0;white-space:normal;overflow-wrap:anywhere}
+.venc-it .vn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .venc-it .vb{flex:none;cursor:pointer;color:var(--accent);font-size:11.5px;white-space:nowrap}
 .vprop{cursor:pointer;color:var(--accent);font-weight:500}
 .venc-nota{font-size:11px;color:var(--muted);margin-top:6px;line-height:1.5}
@@ -166,10 +180,6 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
      topo) abrem o resgate com valor proposto: tambem alvo de 44px */
   .at-row .vprop{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;margin-left:2px;border-radius:10px;background:var(--surface2)}
   .venc-it .vb{display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border-radius:10px;background:var(--surface2)}
-  /* 20/dez/26 (revisao-20-dez.md secao 4): "Atualizar carteira" (36px) e os
-     botoes dos modais que gravam (Registrar, Salvar, Excluir) com 44px */
-  .btn{min-height:44px}
-  #mvConfirma button{min-height:44px}
 }
 </style>
 </head>
@@ -216,6 +226,15 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
     <div class="kpi"><div class="kpi-l">Rentabilidade</div><div class="kpi-v" id="kPct">—</div></div>
   </div>
 
+  <div class="card" id="reservaCard">
+    <div class="card-title" style="margin-bottom:4px">🛟 Reserva em meses</div>
+    <div id="reservaBox" style="font-size:12px;color:var(--muted)">⟳ Calculando…</div>
+  </div>
+  <div class="card" id="metaCard">
+    <div class="card-title" style="margin-bottom:4px">🎯 Meta de aplicação do ano</div>
+    <div id="metaBox" style="font-size:12px;color:var(--muted)">⟳ Calculando…</div>
+  </div>
+
   <div class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap">
       <div>
@@ -248,7 +267,7 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
             <input type="text" class="fi2" id="apNome" placeholder="Ex: XP CDB BANCO MASTER - DEZ/2028"></div>
         </div>
         <div class="fr2">
-          <div><label class="fl2">Tipo</label><select class="fi2" id="apTipo" onchange="onTipoVenc()">
+          <div><label class="fl2">Tipo</label><select class="fi2" id="apTipo" onchange="onTipoVenc();onTipoLiq()">
             <option value="cdb">CDB</option><option value="lca_lci">LCA / LCI</option><option value="tesouro">Tesouro Direto</option>
             <option value="cra_cri">CRA / CRI</option><option value="debenture">Debênture</option><option value="acao">Ação</option>
             <option value="fundo">Fundo</option><option value="poupanca">Poupança</option><option value="outro">Outro</option>
@@ -275,6 +294,13 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
         <div class="fr2">
           <div><label class="fl2">Ticker <span class="at-sub">(se for ação)</span></label><input type="text" class="fi2" id="apTicker" placeholder="PETR4" style="text-transform:uppercase"></div>
           <div><label class="fl2">Dia do aniversário <span class="at-sub">(poupança)</span></label><input type="number" min="1" max="31" class="fi2" id="apAniv" placeholder="15"></div>
+        </div>
+        <div class="fr2">
+          <div style="grid-column:1/-1"><label class="fl2">Liquidez <span class="at-sub">(entra ou não na reserva em meses)</span></label>
+            <select class="fi2" id="apLiq">
+              <option value="">— escolher —</option><option value="diaria">Resgate diário</option>
+              <option value="diaria_marcacao">Resgate diário a preço de mercado</option><option value="vencimento">Resgate só no vencimento</option>
+            </select></div>
         </div>
         <div class="fr2">
           <div style="grid-column:1/-1">
@@ -410,6 +436,13 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
     <div class="fr2">
       <div style="grid-column:1/-1"><label class="fl2">Vencimento <span class="at-sub" id="ajVencObs"></span></label>
         <input type="date" class="fi2" id="ajVenc"></div>
+    </div>
+    <div class="fr2">
+      <div style="grid-column:1/-1"><label class="fl2">Liquidez <span class="at-sub">(entra ou não na reserva em meses)</span></label>
+        <select class="fi2" id="ajLiq">
+          <option value="">— não marcada (fica fora da reserva) —</option><option value="diaria">Resgate diário</option>
+          <option value="diaria_marcacao">Resgate diário a preço de mercado</option><option value="vencimento">Resgate só no vencimento</option>
+        </select></div>
     </div>
     <!-- Indexador e taxa eram gravados no formulario de aplicacao e nunca
          mais apareciam: nao havia como CONFERIR o que tinha sido cadastrado,
@@ -811,7 +844,7 @@ function celGanho(g){
 // Tipos que o app consegue atualizar sozinho
 const AUTO_TIPOS={tesouro:'Tesouro Direto', acao:'B3', poupanca:'regra da poupança', cdb:'índice', lca_lci:'índice', cra_cri:'índice', debenture:'índice'};
 
-async function startApp(){ await carregar(); }
+async function startApp(){ await carregar(); abreAplicarDoHolerite(); }
 
 async function carregar(){
   try{
@@ -820,6 +853,7 @@ async function carregar(){
     HIST      = await sbGet('posicoes_hist','select=ativo_id,data,valor&order=data.asc&limit=5000');
     MOVS      = await sbGet('movimentos','select=id,ativo_id,data,tipo,valor,ganho,custo_baixado,conta_id,memo&order=data.asc&limit=2000');
     render();
+    carregarReserva();
   }catch(e){
     document.getElementById('carteiras').innerHTML='<div class="card" style="color:var(--red)">Erro ao carregar: '+esc(e.message)+'</div>';
   }
@@ -887,6 +921,8 @@ function render(){
             +(remunDe(a)?' · '+esc(remunDe(a)):'')+(a.vencimento&&!ev?' · vence '+fmtDate(a.vencimento):'')
             +(a.paga_cupom?' · <span style="color:var(--green)">cupom '+esc(a.periodicidade||'')+'</span>':'')
             +(a.data_compra?' · desde '+fmtDate(a.data_compra):'')
+            +(a.liquidez?'<span class="tag liq" title="'+esc(JRReserva.LIQUIDEZ[a.liquidez]||'')+'">'+esc(LIQ_CURTO[a.liquidez]||a.liquidez)+'</span>'
+              :'<span class="tag liq0" title="Sem liquidez marcada: fica fora da reserva em meses. Marque no ✎.">liquidez?</span>')
             +'<span class="tag '+(auto&&!a.paga_cupom&&!a.preco_manual?'auto':'man')+'">'+(auto&&!a.paga_cupom&&!a.preco_manual?'auto':'manual')+'</span></div>'
             +(ev?'<div class="venc-l '+ev.tipo+'">'+(ev.tipo==='vencido'?'⚠ ':'⏳ ')+esc(textoVenc(ev))
               +(ev.tipo==='vencido'?' · <span class="vprop" onclick="abrirResgateVenc('+jsa(a.id)+')">propor resgate</span>':'')+'</div>':'')
@@ -905,6 +941,105 @@ function render(){
 }
 
 
+// ---------- Reserva em meses e meta dos 10% ----------
+// Especificação: claude/regra-dos-10-e-meses-de-reserva.md, com as escolhas
+// do Roberto em 20/dez. As contas moram em reserva.js (JRReserva); aqui só
+// se lê o banco e se desenha.
+const LIQ_CURTO={diaria:'resgate diário',diaria_marcacao:'diário, a mercado',vencimento:'só no vencimento'};
+function onTipoLiq(){
+  const t=document.getElementById('apTipo').value, el=document.getElementById('apLiq');
+  if(el) el.value=JRReserva.liquidezPorTipo(t)||'';
+}
+// Margem de segurança: a mesma que ele define no Fluxo de Caixa, guardada
+// neste aparelho (fluxo.html, MARGEM_KEY / MARGEM_PADRAO).
+function margemFluxo(){
+  try{ const v=parseFloat(localStorage.getItem('jr_fluxo_margem')); if(isFinite(v)&&v>=0) return v; }catch(e){}
+  return 2000;
+}
+function fmtMeses(n){ return n==null?'—':n.toFixed(1).replace('.',','); }
+let _RES=null;
+async function carregarReserva(){
+  const hoje=hojeSP(), ano=hoje.slice(0,4), anoAnt=String(+ano-1);
+  try{
+    const contas=await sbGet('contas','select=id,nome,tipo,saldo_base,data_base,saldo_inicial,data_encerramento&order=ordem.asc');
+    const desde=(contas.map(c=>c.data_base).filter(Boolean).sort()[0])||'2026-05-01';
+    const [txSaldo, desp, hol, apl] = await Promise.all([
+      sbGet('transactions','date=gte.'+desde+'&select=id,date,account,amount,type,is_fatura_payment,fatura_cartao&order=id.asc'),
+      sbGet('transactions','type=eq.expense&date=gte.'+anoAnt+'-01-01&date=lt.'+hoje.slice(0,7)+'-01&select=id,date,amount,type,category,subcategory,is_payslip&order=id.asc'),
+      sbGet('transactions','is_payslip=is.true&date=gte.'+ano+'-01-01&select=id,date,amount,type,memo,is_payslip&order=id.asc'),
+      sbGet('transactions','type=eq.expense&category=eq.transferencia&date=gte.'+ano+'-01-01&memo=like.Aplica*&select=id,date,amount,type,category,memo&order=id.asc')
+    ]);
+    const mv=JRReserva.movimentosContas(contas, txSaldo, hoje).mov;
+    const comSaldo=contas.map(c=>Object.assign({},c,{saldo:JRReserva.saldoConta(c,mv)}));
+    _RES={hoje, ano,
+      gasto:JRReserva.gastoMensal(desp, hoje),
+      res:JRReserva.reserva(ATIVOS, comSaldo, margemFluxo(), hoje),
+      meta:JRReserva.metaDoAno(hol, apl, ano)};
+    renderReserva();
+  }catch(e){
+    document.getElementById('reservaBox').innerHTML='<span style="color:var(--red)">Não consegui calcular a reserva: '+esc(e.message)+'</span>';
+    document.getElementById('metaBox').innerHTML='<span style="color:var(--red)">Não consegui calcular a meta: '+esc(e.message)+'</span>';
+  }
+}
+function renderReserva(){
+  if(!_RES) return;
+  const {gasto,res,meta,ano}=_RES;
+  const m3=JRReserva.meses(res.total,gasto.tres.valor), mA=JRReserva.meses(res.total,gasto.ano.valor);
+  const per3=fmtMo(gasto.tres.meses[0])+' a '+fmtMo(gasto.tres.meses[2]);
+  const lin=(a,b)=>'<div class="res-lin"><span>'+a+'</span><span>'+b+'</span></div>';
+  let h='<div class="res-top">'
+    +'<div><div class="res-big">'+fmtMeses(m3)+'<small>meses</small></div><div class="res-lbl">no gasto dos últimos 3 meses ('+esc(per3)+')</div></div>'
+    +'<div><div class="res-sec">'+fmtMeses(mA)+' <small style="font-size:12px;color:var(--muted)">meses</small></div><div class="res-lbl">na média de '+esc(gasto.ano.ano)+' ('+gasto.ano.nMeses+' '+(gasto.ano.nMeses===1?'mês fechado':'meses fechados')+')</div></div>'
+    +'</div>';
+  h+=lin('<b style="color:var(--text)">Dá para resgatar</b>','<b style="color:var(--text)">R$ '+fmt(res.total)+'</b>');
+  if(res.diaria) h+=lin('Aplicações com resgate diário','R$ '+fmt(res.diaria));
+  if(res.marcacao) h+=lin('Resgate diário a preço de mercado (Tesouro, ações)','R$ '+fmt(res.marcacao));
+  if(res.vencido) h+=lin('Papéis já vencidos, a resgatar','R$ '+fmt(res.vencido));
+  if(res.poupInv) h+=lin('Poupança e saldo nas contas de investimento','R$ '+fmt(res.poupInv));
+  h+=lin('Contas correntes e carteira acima da margem de R$ '+fmt(res.margem),'R$ '+fmt(res.correntesLivre));
+  if(res.cartoes) h+=lin('Menos faturas de cartão em aberto','− R$ '+fmt(res.cartoes));
+  h+=lin('Gasto mensal, últimos 3 meses','R$ '+fmt(gasto.tres.valor));
+  h+=lin('Gasto mensal, média de '+esc(gasto.ano.ano),'R$ '+fmt(gasto.ano.valor));
+  if(res.presos) h+='<div class="res-nota">Fora da conta: R$ '+fmt(res.presos)+' em papéis que só resgatam no vencimento.</div>';
+  if(res.marcacao) h+='<div class="res-nota">O valor a preço de mercado pode ser menor no dia do resgate.</div>';
+  if(res.semLiquidez.length){
+    const v=res.semLiquidez.reduce((s,x)=>s+x.valor,0);
+    h+='<div class="res-aviso">⚠ '+res.semLiquidez.length+' '+(res.semLiquidez.length===1?'aplicação sem liquidez marcada fica':'aplicações sem liquidez marcada ficam')
+      +' fora da reserva (R$ '+fmt(v)+'): '+res.semLiquidez.map(x=>esc(x.nome)).join(', ')+'. Marque no ✎ de cada uma.</div>';
+  }
+  h+='<div class="res-nota">O gasto não conta aplicações, amortização do financiamento, pagamento de fatura nem o IR e o INSS descontados no holerite. A margem é a do Fluxo de Caixa neste aparelho.</div>';
+  document.getElementById('reservaBox').innerHTML=h;
+  document.getElementById('reservaBox').style.color='var(--text)';
+
+  let g='';
+  if(!(meta.meta>0)){
+    g='<div class="res-nota">Nenhum holerite registrado em '+esc(ano)+' ainda. A meta é 10% do líquido dos holerites do ano, fora rescisão.</div>';
+  }else{
+    g+=lin('Meta de '+esc(ano)+' (10% do líquido dos holerites)','R$ '+fmt(meta.meta));
+    g+=lin('Aplicado em '+esc(ano),'R$ '+fmt(meta.aplicado));
+    g+='<div class="res-bar"><div style="width:'+(meta.pct||0)+'%"></div></div>';
+    g+='<div class="res-lbl">'+(meta.pct||0)+'% da meta · '+(meta.falta>0?'faltam R$ '+fmt(meta.falta)+' para fechar o ano na regra':'meta do ano cumprida')+'</div>';
+    g+='<div class="res-nota">Conta as aplicações registradas nesta tela. Holerite de rescisão fica fora.</div>';
+  }
+  document.getElementById('metaBox').innerHTML=g;
+  document.getElementById('metaBox').style.color='var(--text)';
+}
+// Vindo do holerite (Lançamentos › Holerite › Registrar aplicação): abre o
+// formulário com o valor dos 10% e a conta do holerite. Não grava nada: a
+// escolha do ativo é dele.
+function abreAplicarDoHolerite(busca){
+  let q; try{ q=new URLSearchParams(busca!=null?busca:location.search); }catch(e){ return; }
+  const v=parseFloat(q.get('aplicar')); if(!(v>0)) return;
+  const conta=q.get('conta')||'';
+  if(busca==null){ try{ history.replaceState(null,'',location.pathname); }catch(e){} }
+  if(document.getElementById('formBox').style.display==='none') toggleForm();
+  document.getElementById('apValor').value=v.toFixed(2);
+  const fixaConta=()=>{ const sc=document.getElementById('apConta'); if(conta && sc && [...sc.options].some(o=>o.value===conta)) sc.value=conta; };
+  prepForm().then(fixaConta);
+  document.getElementById('formBox').scrollIntoView({behavior:'smooth',block:'start'});
+  toast('Aplicação dos 10% do holerite: escolha o ativo e registre','var(--accent)','#fff');
+}
+
 // ---------- Registro de aplicacao / aporte ----------
 let CONTAS=[];
 // Fornecedor da aplicacao = razao social do banco da conta de origem
@@ -922,7 +1057,7 @@ function toggleForm(){
   const b=document.getElementById('formBox'), t=document.getElementById('formTgl');
   const abrir=b.style.display==='none';
   b.style.display=abrir?'block':'none'; t.textContent=abrir?'−':'+';
-  if(abrir){ document.getElementById('apData').value=TODAY; prepForm(); onTipoVenc(); }
+  if(abrir){ document.getElementById('apData').value=TODAY; prepForm(); onTipoVenc(); onTipoLiq(); }
 }
 async function prepForm(){
   if(!CONTAS.length){ try{ CONTAS=await sbGet('contas','select=id,nome,tipo,banco&order=ordem.asc'); }catch(e){ CONTAS=[]; } }
@@ -981,6 +1116,7 @@ async function salvarAplicacao(){
         periodicidade:document.getElementById('apCupom').checked?
           (document.getElementById('apPeriod').value + (document.getElementById('apMeses').value.trim()? ' ('+document.getElementById('apMeses').value.trim()+')':'')) : null,
         vencimento:document.getElementById('apVenc').value||null,
+        liquidez:document.getElementById('apLiq').value||null,
         ticker:(document.getElementById('apTicker').value||'').trim().toUpperCase()||null,
         quantidade:qtd, custo_total:valor, valor_atual:valor,
         // A data da aplicacao e tambem a DATA DE COMPRA. Ate 6/dez/26 so
@@ -1330,6 +1466,7 @@ function abrirAjuste(id){
   document.getElementById('ajManual').checked=!!_ajAtivo.preco_manual;
   document.getElementById('ajCompra').value=_ajAtivo.data_compra||'';
   document.getElementById('ajVenc').value=_ajAtivo.vencimento?String(_ajAtivo.vencimento).slice(0,10):'';
+  document.getElementById('ajLiq').value=_ajAtivo.liquidez||'';
   document.getElementById('ajVencObs').textContent=exigeVenc(_ajAtivo.tipo)?'(obrigatório para '+tipoLabel(_ajAtivo.tipo)+')':'(opcional)';
   const per=(_ajAtivo.periodicidade||'');
   document.getElementById('ajCupom').checked=!!_ajAtivo.paga_cupom;
@@ -1353,6 +1490,7 @@ async function salvarAjuste(){
   try{
     await fetch(SB+'/rest/v1/ativos?id=eq.'+a.id,{method:'PATCH',headers:SBH,
       body:JSON.stringify({valor_atual:v,preco_unit:a.quantidade?+(v/a.quantidade).toFixed(6):a.preco_unit,data_preco:data,preco_manual:manual,data_compra:compra,vencimento:venc,
+        liquidez:document.getElementById('ajLiq').value||null,
         indexador:document.getElementById('ajIdx').value||null,
         pct_indexador:parseFloat(document.getElementById('ajPct').value)||null,
         taxa:parseFloat(document.getElementById('ajTaxa').value)||null,

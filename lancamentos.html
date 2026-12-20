@@ -2,6 +2,7 @@
 <html lang="pt-BR"><head>
 <script src="auth.js"></script>
 <script src="regras.js"></script>
+<script src="reserva.js"></script>
 <script>
 // Ao ABRIR o app numa nova sessao, comeca sempre pela tela de inicio.
 // Navegacao dentro da mesma sessao continua normal.
@@ -714,6 +715,10 @@ nav a.active, nav a:hover { background: var(--surface2); color: var(--accent); }
         <div><label class="fl">Conta</label><select class="fs" id="pAcct"><option value="santander-cc">Santander CC</option><option value="santander-unique-visa">Santander Unique Visa</option><option value="xp">XP</option></select></div>
       </div>
       <div class="fg"><label class="fl">Empresa</label><input type="text" class="fi" id="pEmp" list="pEmpList" placeholder="Ex: Kaizen Gaming Brasil Ltda." autocomplete="off"><datalist id="pEmpList"></datalist></div>
+      <label style="display:flex;align-items:center;gap:8px;font-size:12.5px;cursor:pointer;margin:-4px 0 8px">
+        <input type="checkbox" id="pResc" style="width:16px;height:16px;accent-color:var(--accent)" onchange="calcPS()">
+        <span>Holerite de rescisão <span style="color:var(--muted)">(fica fora da regra dos 10% e da meta do ano)</span></span>
+      </label>
       <div class="div"></div>
       <div class="pstitle" style="color:var(--green)">↓ Entradas</div>
       <div id="pIncLines"></div>
@@ -726,6 +731,7 @@ nav a.active, nav a:hover { background: var(--surface2); color: var(--accent); }
       <div class="pstot"><span class="pl">Total Descontos</span><span class="pv neg" id="pDeds">- R$ 0,00</span></div>
       <div class="pstot" style="background:rgba(79,142,247,.08);border:1px solid rgba(79,142,247,.15)"><span class="pl" style="color:var(--accent);font-weight:600">Líquido</span><span class="pv" style="color:var(--accent)" id="pNet">R$ 0,00</span></div>
       <div id="pNetWarn" style="display:none;font-size:11px;color:var(--yellow);margin-top:8px;line-height:1.4"></div>
+      <div id="pDez" style="display:none;margin-top:10px;padding:10px 12px;border-radius:10px;background:rgba(52,211,153,.07);border:1px solid rgba(52,211,153,.18);font-size:12.5px;line-height:1.5"></div>
       <button class="bsave" style="margin-top:14px" onclick="savePayslip()">✓ Registrar Holerite</button>
       <button class="bclear" style="margin-top:8px" onclick="clearPayslip()">Limpar</button>
     </div>
@@ -948,7 +954,7 @@ document.addEventListener('focusout',function(e){
 // ============================================================
 const SB  = 'https://tggtktjblunlbsjbhlls.supabase.co';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRnZ3RrdGpibHVubGJzamJobGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyODM0MTksImV4cCI6MjA5MTg1OTQxOX0.POdSpd63K5WfCoLWn0LwqSm5SFRTOSEukLGRExCrP_o';
-const APP_VERSION = 'v2026.12.18-a';  // atualizar a cada publicação
+const APP_VERSION = 'v2026.12.20-a';  // atualizar a cada publicação
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 const PROXY = SB + '/functions/v1/analyze-receipt';
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
@@ -2239,7 +2245,7 @@ function addPSLine(t,label,val,orig) {
   const opts=(t==='inc'?INCOPTS:DEDOPTS).map(o=>`<option value="${o}"${label===o?' selected':''}>${o}</option>`).join('');
   const div=document.createElement('div');div.className='psrow';
   const dica=(orig&&orig!==label)?`<div style="font-size:10px;color:var(--muted);margin-top:2px" title="Como aparece no holerite">${escH(String(orig).slice(0,40))}</div>`:'';
-  div.innerHTML=`<div><select class="fs" style="font-size:13px">${opts}</select>${dica}</div>
+  div.innerHTML=`<div><select class="fs" style="font-size:13px" onchange="calcPS()">${opts}</select>${dica}</div>
   <div><div class="aw"><span class="ap" style="font-size:13px">R$</span><input type="text" inputmode="decimal" class="fi ${t==='inc'?'pos':'neg'}" style="padding-left:28px;font-size:15px" placeholder="0,00" value="${val?fmt(val):''}" oninput="calcPS()"></div></div>
   <div style="display:flex;align-items:flex-end"><button class="rmvbtn" onclick="this.closest('.psrow').remove();calcPS()">×</button></div>`;
   if(orig) div.dataset.orig=String(orig).slice(0,60);
@@ -2285,6 +2291,42 @@ function calcPS() {
   document.getElementById('pGross').textContent=f(g);
   document.getElementById('pDeds').textContent='- '+f(d);
   document.getElementById('pNet').textContent=f(g-d);
+  mostraDez();
+}
+// Regra dos 10% (claude/regra-dos-10-e-meses-de-reserva.md, escolhas do
+// Roberto em 20/dez). O "Líquido" acima é o saldo do fim do mês: o
+// adiantamento entra como desconto. A sugestão é sobre o líquido do mês
+// inteiro, uma vez só, e não aparece em holerite de rescisão. Nunca grava:
+// o botão só aparece depois que o holerite foi registrado e abre os
+// Investimentos com o valor preenchido; o ativo é ele quem escolhe.
+let _dezPos=null;   // {valor, conta, mes} do último holerite registrado
+function linhasPS(){
+  const linha=row=>({lbl:row.querySelector('select').value, amt:psNum(row.querySelector('input').value)});
+  return {inc:[...document.querySelectorAll('#pIncLines .psrow')].map(linha), ded:[...document.querySelectorAll('#pDedLines .psrow')].map(linha)};
+}
+function mostraDez(){
+  const el=document.getElementById('pDez'); if(!el||!window.JRReserva) return;
+  const resc=document.getElementById('pResc')&&document.getElementById('pResc').checked;
+  const L=linhasPS();
+  const liq=JRReserva.liquidoDoMes(L.inc, L.ded, Object.keys(PS_ADIANT));
+  const ad=L.ded.filter(x=>PS_ADIANT[x.lbl]).reduce((s,x)=>s+x.amt,0);
+  if(!resc && liq>0){
+    el.innerHTML='Líquido do mês: <b>R$ '+fmt(liq)+'</b>'+(ad>0?' <span style="color:var(--muted)">(inclui R$ '+fmt(ad)+' de adiantamento já recebido)</span>':'')
+      +'<br>Aplicar 10% = <b style="color:var(--green)">R$ '+fmt(JRReserva.dezPorCento(liq))+'</b>'
+      +'<div style="font-size:11px;color:var(--muted);margin-top:4px">Registre o holerite; em seguida aparece o botão para registrar a aplicação.</div>';
+    el.style.display='block'; return;
+  }
+  if(_dezPos){
+    el.innerHTML='Holerite de '+escH(fmtMo(_dezPos.mes))+' registrado. Aplicar 10% = <b style="color:var(--green)">R$ '+fmt(_dezPos.valor)+'</b>'
+      +'<button class="bsave" style="margin-top:8px" onclick="irAplicarDez()">Registrar aplicação</button>'
+      +'<div style="font-size:11px;color:var(--muted);margin-top:4px">Abre os Investimentos com o valor preenchido. Nada é gravado até você escolher o ativo e registrar.</div>';
+    el.style.display='block'; return;
+  }
+  el.style.display='none'; el.innerHTML='';
+}
+function irAplicarDez(){
+  if(!_dezPos) return;
+  location.href='investimentos.html?aplicar='+encodeURIComponent(_dezPos.valor.toFixed(2))+'&conta='+encodeURIComponent(_dezPos.conta||'');
 }
 
 // O holerite entrava com fornecedor 'Holerite Jun/26', um nome novo a cada
@@ -2381,14 +2423,19 @@ async function savePayslip() {
       : `Não achei ${nome} de R$ ${fmt(a.amt)} ${eh13?'lançada':'lançado'} como ${comoLanc} neste ano.\n\nO holerite vai gravar a receita já líquida dele. Se ele ainda não foi lançado, lance-o antes, como ${comoLanc}.\n\nGravar assim mesmo?`;
     if(!confirm(msg)) return;
   }
-  const label='Holerite '+(soDecimo()?'13º ':'')+fmtMo(mo);
+  const resc=!!(document.getElementById('pResc')&&document.getElementById('pResc').checked);
+  // 'Holerite Rescisão' no memo é a marca que tira o holerite da meta dos
+  // 10% (JRReserva.ehRescisao). Decisão do Roberto, 19/dez.
+  const label='Holerite '+(resc?'Rescisão ':'')+(soDecimo()?'13º ':'')+fmtMo(mo);
+  const Ld=linhasPS(), liqMes=JRReserva.liquidoDoMes(Ld.inc, Ld.ded, Object.keys(PS_ADIANT));
+  const dezSug=(!resc && liqMes>0)? {valor:JRReserva.dezPorCento(liqMes), conta:ac, mes:mo} : null;
   const gid=Date.now();let idx=0;
   const rows=m.rows.map(r=>({id:gid+(idx++),type:r.tipo,amount:r.amt,date,payee:emp,payee_display:emp,account:ac,
     category:r.cat,subcategory:r.sub,
     memo:label+(r.nota?' ('+r.nota+')':'')+(r.orig&&r.orig!==r.lbl?' · '+r.orig:''),
     is_deductible:marcaIR(r.tipo,r.cat,r.sub),receipt_status:pB64?'attached':'pending',is_payslip:true,payslip_month:mo}));
   sync('busy');
-  try { await sbIns('transactions',rows); sync('ok'); try{localStorage.setItem(PS_EMP_KEY,emp);}catch(e){} toast(`✓ Holerite de ${fmtMo(mo)} registrado!`,'var(--green)','#0d0f14'); clearPayslip(); }
+  try { await sbIns('transactions',rows); sync('ok'); try{localStorage.setItem(PS_EMP_KEY,emp);}catch(e){} toast(`✓ Holerite de ${fmtMo(mo)} registrado!`,'var(--green)','#0d0f14'); clearPayslip(); _dezPos=dezSug; mostraDez(); }
   catch(e){ sync('err'); toast('✕ Erro: '+e.message,'var(--red)','white'); }
 }
 
@@ -2399,6 +2446,8 @@ function clearPayslip() {
   document.getElementById('pPh').style.display='block';
   document.getElementById('pZone').classList.remove('has');
   document.getElementById('pAiBtn').disabled=true;document.getElementById('pAiSt').style.display='none';
+  const rc=document.getElementById('pResc'); if(rc) rc.checked=false;
+  _dezPos=null;
   addPSLine('inc');addPSLine('ded');addPSLine('ded');calcPS();
   preencheEmpresa(true);
 }
