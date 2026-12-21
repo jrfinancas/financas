@@ -307,7 +307,7 @@ const SBH={'apikey':KEY,
 // SALT e AUTH saíram: o PIN local foi substituído por sessão real (auth.js).
 // Restos do esquema antigo são limpos uma vez, para não ficar lixo no aparelho.
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.21-a';
+const APP_VERSION='v2026.12.21-b';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -543,7 +543,12 @@ function normFinais(v){
 // Soma os lancamentos de cada conta a partir da data de partida.
 // Regras: conta comum -> entrada soma, despesa subtrai.
 //         cartao de credito -> saldo e DIVIDA: despesa soma, estorno e pagamento de fatura subtraem.
-const HOJE_ISO = new Date().toISOString().slice(0,10);
+// Dia de hoje em São Paulo, o mesmo dos Investimentos (antes era o dia UTC:
+// entre 21h e meia-noite as duas telas divergiam em um dia). 21/dez/2026.
+const HOJE_ISO = (function(){
+  try{ return new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'}); }
+  catch(e){ return new Date().toISOString().slice(0,10); }
+})();
 
 async function calcMovimentos(){
   // A regra do saldo mora em reserva.js (JRReserva.movimentosContas), a
@@ -578,10 +583,11 @@ async function loadContas(){
     const mov = await calcMovimentos();
     const ordenadas=[...contas].sort((a,b)=>(a.data_encerramento?1:0)-(b.data_encerramento?1:0));
     list.innerHTML=ordenadas.map(c=>{
-      const temBase = c.data_base!=null && c.saldo_base!=null;
+      const temBase = c.data_base!=null && c.saldo_base!=null;   // só para a linha de detalhe
       const base = parseFloat(c.saldo_base||0);
       const m = mov[c.id]||0;
-      const saldo = temBase ? (base+m) : parseFloat(c.saldo_inicial||0);
+      // O saldo vem da mesma regra da reserva (JRReserva.saldoConta). 21/dez/2026.
+      const saldo = JRReserva.saldoConta(c, mov);
       const encerrada=!!c.data_encerramento;
       const isCartaoTipo=(c.tipo==='cartao');
       const pos=isCartaoTipo ? saldo<=0 : saldo>=0;

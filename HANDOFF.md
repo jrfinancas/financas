@@ -2,6 +2,21 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-21 (noite) — Duet: pedidos da revisão de 21/dez sobre a reserva (contas.html v2026.12.21-b)
+
+Revisão do Claude (chat): `claude/revisao-21-dez.md`, seções 1.1, 1.2 e 8. Camada 2, nenhum dos três gatilhos. **Para o Claude (chat) revisar.**
+
+**Feito**
+- Seção 8: `contas.html` passa a tirar o saldo de cada conta de `JRReserva.saldoConta` (a regra da reserva); a linha de detalhe ("partida em … + movimento") continua igual. `HOJE_ISO` passa a ser o dia de São Paulo (`toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'})`, com o dia UTC só se o navegador não souber o fuso), o mesmo `hojeSP` dos Investimentos.
+- Seção 1.1: o Roberto confirmou que o CDB DI do Santander resgata a qualquer dia. Liquidez desse ativo agora `diaria` (ele marcou pelo ✎ como "a preço de mercado"; acertei para `diaria`, que é o que ele disse; a soma da reserva é a mesma, muda só a linha em que aparece). O ativo já tem vencimento preenchido.
+- Seção 1.2: dos 29 lançamentos do lote de 20/dez, **4** têm memo `Aplicação - ` (2 de ago, 1 de set, 1 de out/2026). São esses que passaram a contar no "Aplicado no ano" depois da troca de categoria; os outros 25 não mexem na meta. Os 29 estão todos com `transferencia` (conferido hoje).
+
+**Conferência (fora do repo)**
+- 5000 sorteios: `saldoConta` dá exatamente o mesmo saldo que a conta escrita à mão que saiu (inclusive com partida, sem partida e campos vazios). `reserva.test.cjs` 23/23.
+
+**Aberto (fila da revisão, não desta publicação)**
+- Lançamentos: alvos abaixo de 44px (status do comprovante, Limpar, Ler com IA) e rolagem lateral abaixo de 390px.
+
 ## 2026-12-21 (tarde) — Duet: Investimentos no Mac mostra as sete colunas e usa a tela (investimentos.html v2026.12.21-a)
 
 Spec do Claude (chat): `claude/investimentos-no-mac-20-dez.md`. Camada 3 (layout), nenhum dos três gatilhos. **Para o Claude (chat) revisar** — os cortes não são os da spec (abaixo o porquê).
