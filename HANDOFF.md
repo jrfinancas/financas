@@ -2,6 +2,24 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-21 (tarde) — Duet: Investimentos no Mac mostra as sete colunas e usa a tela (investimentos.html v2026.12.21-a)
+
+Spec do Claude (chat): `claude/investimentos-no-mac-20-dez.md`. Camada 3 (layout), nenhum dos três gatilhos. **Para o Claude (chat) revisar** — os cortes não são os da spec (abaixo o porquê).
+
+**Feito**
+- (b) da spec: teto do conteúdo desta tela de 1000px para 1400px (`.main`, só em `investimentos.html`; as outras telas não mudaram).
+- (a) da spec, com outros números: sete colunas a partir de **1040px** de janela (antes 1180px, e presas em 1000px); de 900 a 1040, seis (sem "3 meses"); de 560 a 900, quatro; abaixo de 560, o bloco empilhado sem nenhuma mudança.
+- (c) da spec: bloco do celular intocado.
+
+**Por que não 720/680, como a spec pedia**
+- Medido na página inteira (cabeçalho, `.main`, card, linha real), com os nomes **reais** da carteira lidos do banco (só os nomes e tipos, sem valores; ficaram fora do repositório) e valores fictícios de sete dígitos. Com as sete colunas forçadas: em 720px a coluna do nome fica com ~120px e **todos** os nomes cortam; em 800px, a maioria; em 1000px, ainda corta o nome mais longo. Todos inteiros só a partir de 1040px. Com seis colunas, só o nome mais longo corta entre 900 e 960 (já era assim hoje). A conta da spec (373px para o nome em 720px) não bate com as larguras fixas das seis colunas numéricas + espaçamentos + preenchimento do card (~600px somados).
+- Descrições: com o teto novo, nenhuma corta a partir de 1180px (antes duas cortavam em qualquer tela grande, presas em 1000px).
+
+**Conferência (fora do repo, dados fictícios + nomes reais só no navegador)**
+- Arquivo publicado + trecho, SHA-256 conferido antes e depois; página inteira em iframes de largura fixa.
+- 320, 393, 402, 430, 440, 500 e 560px: posição e tamanho de **cada** elemento da página idênticos ao publicado (com o número de versão neutralizado). Nada rola para o lado em nenhuma largura de 320 a 1680.
+- 1100, 1180, 1280, 1440, 1512, 1680: sete colunas; conteúdo 1100/1180/1280/1400/1400/1400px (antes 1000); nenhum número de coluna cortado.
+
 ## 2026-12-21 (manhã, 2) — Duet: compra no débito lida no comprovante vai para a conta corrente (lancamentos.html v2026.12.21-a, contas.html v2026.12.21-a, leitura do comprovante v25)
 
 Spec do Claude (chat): `claude/debito-no-comprovante-e-gmail-20-dez.md`, item 1. Camada 2, nenhum dos três gatilhos (não toca IR nem ano declarado; no banco, só colunas novas em tabela existente, conferido depois que `anon` segue sem privilégio). **Para o Claude (chat) revisar.**

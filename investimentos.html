@@ -44,7 +44,9 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 /* Celular (19/dez/26): logo + quatro links nao cabem numa linha de 393px
    e faziam a pagina inteira rolar para o lado. Abaixo de 560 o menu quebra. */
 @media(max-width:560px){header{flex-wrap:wrap;gap:4px;padding-left:12px;padding-right:12px}nav{flex-wrap:wrap;gap:2px;min-width:0}nav a{padding:6px 8px}}
-.main{max-width:1000px;margin:0 auto;padding:20px 16px calc(20px + var(--sb))}
+/* 21/dez/26 (claude/investimentos-no-mac-20-dez.md): teto de 1400px so
+   nesta tela; a tabela de sete colunas se espremia em 1000px no Mac. */
+.main{max-width:1400px;margin:0 auto;padding:20px 16px calc(20px + var(--sb))}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:14px}
 .card-title{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin-bottom:14px}
 /* SALDO CONTAS */
@@ -157,10 +159,14 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 .ic.ler{margin-left:6px}
 .at-movel{display:none}
 /* Prioridade das colunas (19/dez/26): somem primeiro as menos informativas.
-   <=1100 some 3 meses; <=900 somem 1 mes e 12 meses; No ano e % a.a.
-   ficam ate 560. Abaixo de 560 a linha vira bloco empilhado. */
-@media(max-width:1100px){.at-row,.at-hd{grid-template-columns:1fr 100px 78px 78px 78px 76px}.at-row .hide-l,.at-hd .hide-l{display:none}}
-@media(max-width:900px){.at-row,.at-hd{grid-template-columns:1fr 100px 78px 76px}.at-row .hide-m,.at-hd .hide-m{display:none}}
+   Cortes de 21/dez (claude/investimentos-no-mac-20-dez.md), medidos na
+   pagina inteira com os nomes reais da carteira e o teto de 1400px:
+   de 1040px para cima, as sete com todos os nomes inteiros; de 900 a 1040
+   some 3 meses (so o nome mais longo corta, como antes); abaixo de 900
+   somem 1 mes e 12 meses; No ano e % a.a. ficam ate 560. Os 720/680 da
+   spec cortavam todos os nomes. Abaixo de 560, bloco empilhado (sem mudanca). */
+@media(max-width:1039.98px){.at-row,.at-hd{grid-template-columns:1fr 100px 78px 78px 78px 76px}.at-row .hide-l,.at-hd .hide-l{display:none}}
+@media(max-width:899.98px){.at-row,.at-hd{grid-template-columns:1fr 100px 78px 76px}.at-row .hide-m,.at-hd .hide-m{display:none}}
 /* CELULAR: sete colunas nao cabem em 390px. Cada ativo vira um bloco:
    nome na largura inteira; valor de hoje + ganho no ano e % a.a.; descricao
    em ate duas linhas; aviso de vencimento; icones na base a direita. */
@@ -554,7 +560,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.20-d';
+const APP_VERSION='v2026.12.21-a';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
