@@ -2,6 +2,27 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-21 (manhã) — Duet: Gmail não mente mais "conectado"; páginas de privacidade e termos (emails.html v2026.12.21-a, privacidade.html e termos.html novos)
+
+Spec do Claude (chat): `claude/debito-no-comprovante-e-gmail-20-dez.md`, item 2, e a fila de 21/dez em `claude/divisao-de-trabalho.md` (páginas de privacidade e termos). Camada 2, nenhum dos três gatilhos (só autenticação com o Gmail; nada no Supabase). **Para o Claude (chat) revisar.**
+
+**Feito**
+- `getValidToken` não devolve mais o acesso vencido. Renovação recusada → devolve `null`, grava a falha em `localStorage` (`jr_gmail_falha_v1`: tipo, hora, resposta do serviço, cortada em 300 caracteres) e avisa no console. Sem resposta do serviço (rede) → devolve `null` mas **não** marca queda, porque não dá para saber se a autorização morreu.
+- Tela: quadro novo "Desconectado" com o motivo ("a autorização do Gmail expirou…", ou "o Gmail recusou o acesso guardado…") e a hora; botão "Conectar o Gmail de novo" no próprio quadro, que funciona sem desconectar antes (a volta do Google limpa a falha). Desconectar também limpa a falha.
+- Ao abrir a tela: se o acesso de uma hora já venceu, tenta renovar na hora, e a tela só diz "Conectado" se a renovação passar (antes bastava haver algo guardado).
+- Segunda mentira corrigida: quando a leitura dos e-mails devolvia erro, a tela dizia "Nenhum email não lido". Agora erro de acesso (401 do Gmail) vira "Desconectado"; outro erro aparece escrito (escapado, regra 7).
+- Formato do serviço intermediário (Worker) sondado com token falso: renovação inválida → HTTP 200 `{"error":"invalid_grant"}`; leitura com acesso inválido → HTTP 500 `{"error":"Gmail 401: …"}`. É nisso que a tela se baseia.
+- `privacidade.html` e `termos.html`: páginas públicas, **sem `auth.js` e sem PIN de propósito** (o Google pede o endereço aberto). Sem nenhum dado pessoal, conta ou valor. A política diz o que o app faz de fato: escopo `gmail.modify` (lê e marca o e-mail como tratado; não envia, não apaga, não lê contatos), envio do texto e do PDF à leitura por IA, autorização guardada só no navegador, cláusula de Uso Limitado do Google, como revogar.
+- Testes: 20 conferências em node com a tela simulada (renovação recusada, renovação ok sem regressão, sem resposta, 401 na leitura, outro erro, reconectar sem desconectar, abrir a tela com autorização morta, desconectar).
+
+**Aberto**
+- Passo do Roberto no Google (causa de fundo: app em modo de teste, autorização expira em 7 dias): preencher a página de Branding com página inicial, link de privacidade e de termos, publicar o app e reconectar o Gmail no app. Passo a passo entregue na tarefa.
+- Conferência com a conta real depende do aparelho onde o Gmail está conectado (não está no Chrome do Mac).
+
+**Cuidado**
+- A falha fica guardada por aparelho. Se o Gmail estiver conectado em dois aparelhos, cada um descobre a queda sozinho.
+- Durante até uma hora depois de a autorização morrer, o acesso já emitido ainda vale e a tela segue "Conectado"; é verdade nesse intervalo.
+
 ## 2026-12-20 (noite, 2) — Duet: Contas edita em janela (contas.html v2026.12.20-c)
 
 Pedido do Roberto (20/12, 17h58: "Mudar para janela"), depois de testar no iPhone. Camada 3, nenhum dos três gatilhos.

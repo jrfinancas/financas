@@ -78,6 +78,9 @@ document.addEventListener('focusout',function(e){
   .status-label{font-size:12px;color:var(--muted)}
   .status-val{font-size:13px;font-weight:500}
   .dot{width:8px;height:8px;border-radius:50%;display:inline-block;margin-right:6px;background:var(--green);box-shadow:0 0 6px var(--green)}
+  .dot.off{background:var(--red);box-shadow:0 0 6px var(--red)}
+  #caiu{border-color:var(--red)}
+  #caiu .motivo{font-size:13px;color:var(--text);margin-bottom:6px}
   .btn{width:100%;padding:14px;background:var(--accent);border:none;border-radius:12px;color:#fff;font-family:'DM Sans',sans-serif;font-size:15px;font-weight:600;cursor:pointer;transition:opacity .2s;margin-bottom:12px}
   .btn:hover{opacity:.9}
   .btn:disabled{opacity:.4;cursor:not-allowed}
@@ -153,6 +156,15 @@ document.addEventListener('focusout',function(e){
     </div>
   </div>
 
+  <!-- Conexao que caiu: a renovacao do acesso falhou. Antes a tela seguia
+       dizendo "Conectado" com o acesso morto (ver HANDOFF 21/12). -->
+  <div class="card" id="caiu" style="display:none">
+    <div class="status-row"><span class="status-label">Status</span><span class="status-val"><span class="dot off"></span>Desconectado</span></div>
+    <p class="motivo" id="caiuMotivo"></p>
+    <p id="caiuQuando" style="margin-bottom:12px"></p>
+    <button class="btn-google" onclick="startGoogleOAuth()">Conectar o Gmail de novo</button>
+  </div>
+
   <div class="card" id="notConnected">
     <h3>Conectar Gmail</h3>
     <p>Autorize acesso de leitura ao <strong>financasjrs@gmail.com</strong> para o app ler os recibos.</p>
@@ -176,7 +188,7 @@ document.addEventListener('focusout',function(e){
 <div class="toast" id="toast"></div>
 
 <script>
-var APP_VERSION='v2026.12.16-a';
+var APP_VERSION='v2026.12.21-a';
 document.addEventListener('DOMContentLoaded',function(){
   var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;
   // Esta tela não tinha login próprio; o auth.js injeta o dele.
@@ -462,6 +474,7 @@ async function handleOAuthCallback() {
         refresh_token: d.refresh_token,
         expires_at: Date.now() + (d.expires_in * 1000)
       }));
+      limpaFalha();
       window.history.replaceState({}, '', window.location.pathname);
       updateUI(true);
       toast('\u2713 Gmail conectado!','var(--green)');
@@ -476,35 +489,77 @@ function getTokens() {
   return t ? JSON.parse(t) : null;
 }
 
+// Falha da renovacao fica registrada aqui (motivo, hora e o que o servico
+// respondeu), para a tela contar a verdade e para quem investigar depois.
+var FALHA_KEY = 'jr_gmail_falha_v1';
+function getFalha(){ try{ return JSON.parse(localStorage.getItem(FALHA_KEY)||'null'); }catch(e){ return null; } }
+function registraFalha(tipo, detalhe){
+  var f = {tipo:tipo, quando:Date.now(), detalhe:String(detalhe||'').slice(0,300)};
+  try{ localStorage.setItem(FALHA_KEY, JSON.stringify(f)); }catch(e){}
+  try{ console.warn('[Gmail] conexao caiu:', f); }catch(e){}
+  updateUI(true);
+}
+function limpaFalha(){ try{ localStorage.removeItem(FALHA_KEY); }catch(e){} }
+
+// Devolve um acesso valido, ou null. Nunca devolve o acesso vencido: antes,
+// se a renovacao falhasse, o erro era engolido e o acesso velho voltava como
+// se valesse, e toda leitura falhava com a tela dizendo "Conectado".
 async function getValidToken() {
   var tokens = getTokens();
   if (!tokens) return null;
-  if (tokens.expires_at < Date.now() + 60000) {
-    try {
-      var r = await fetch(WORKER, {
-        method:'POST', headers:{'Content-Type':'application/json'},
-        body: JSON.stringify({action:'refresh_token', refresh_token:tokens.refresh_token})
-      });
-      var d = await r.json();
-      if (d.access_token) {
-        tokens = Object.assign({}, tokens, {access_token:d.access_token, expires_at:Date.now()+(d.expires_in*1000)});
-        localStorage.setItem(TOKEN_KEY, JSON.stringify(tokens));
-      }
-    } catch(e) {}
+  if (getFalha()) return null;
+  if (tokens.expires_at >= Date.now() + 60000) return tokens.access_token;
+  var r, d;
+  try {
+    r = await fetch(WORKER, {
+      method:'POST', headers:{'Content-Type':'application/json'},
+      body: JSON.stringify({action:'refresh_token', refresh_token:tokens.refresh_token})
+    });
+  } catch(e) {
+    // Sem resposta do servico: nao da para saber se a autorizacao morreu.
+    // Nao registra queda; so nao entrega acesso vencido.
+    try{ console.warn('[Gmail] renovacao sem resposta:', e && e.message); }catch(_){}
+    return null;
   }
-  return tokens.access_token;
+  try { d = await r.json(); } catch(e) { d = null; }
+  if (d && d.access_token) {
+    tokens = Object.assign({}, tokens, {access_token:d.access_token, expires_at:Date.now()+(d.expires_in*1000)});
+    localStorage.setItem(TOKEN_KEY, JSON.stringify(tokens));
+    return tokens.access_token;
+  }
+  var err = d && (d.error || d.error_description);
+  registraFalha(err === 'invalid_grant' ? 'expirou' : 'renovacao',
+                'HTTP '+(r && r.status)+' '+(d ? JSON.stringify(d) : 'resposta ilegivel'));
+  return null;
+}
+
+// Erro de autorizacao vindo da leitura (o acesso foi recusado pelo Gmail).
+function ehErroDeAcesso(status, txt){
+  return status === 401 || /\b401\b|invalid_grant|invalid credentials|unauthenticated|invalid_token/i.test(String(txt||''));
 }
 
 function disconnect() {
   localStorage.removeItem(TOKEN_KEY);
+  limpaFalha();
   updateUI(false);
   toast('Desconectado','var(--muted)');
 }
 
 function updateUI(connected) {
+  var falha = connected ? getFalha() : null;
+  var ok = connected && !falha;
   document.getElementById('notConnected').style.display = connected ? 'none' : '';
-  document.getElementById('connected').style.display = connected ? '' : 'none';
-  if (connected) {
+  document.getElementById('connected').style.display = ok ? '' : 'none';
+  document.getElementById('caiu').style.display = falha ? '' : 'none';
+  if (falha) {
+    document.getElementById('caiuMotivo').textContent = falha.tipo === 'expirou'
+      ? 'A autoriza\u00e7\u00e3o do Gmail expirou. Conecte de novo; n\u00e3o precisa desconectar antes.'
+      : (falha.tipo === 'acesso'
+        ? 'O Gmail recusou o acesso guardado. Conecte de novo; n\u00e3o precisa desconectar antes.'
+        : 'N\u00e3o consegui renovar o acesso ao Gmail. Conecte de novo; n\u00e3o precisa desconectar antes.');
+    document.getElementById('caiuQuando').textContent = 'Caiu em ' + new Date(falha.quando).toLocaleString('pt-BR');
+  }
+  if (ok) {
     var last = localStorage.getItem('jr_last_email_check');
     document.getElementById('lastCheck').textContent = last ? new Date(parseInt(last)).toLocaleString('pt-BR') : '\u2014';
   }
@@ -525,11 +580,27 @@ async function checkEmails() {
   document.getElementById('results').innerHTML = '<div class="empty"><div class="spin" style="font-size:28px">\u27f3</div><p style="margin-top:10px">Buscando emails...</p></div>';
   try {
     var access_token = await getValidToken();
+    if (!access_token) {
+      document.getElementById('results').innerHTML = getFalha()
+        ? '<div class="empty" style="color:var(--red)">\u26a0 Gmail desconectado. Use o bot\u00e3o Conectar o Gmail de novo, acima.</div>'
+        : '<div class="empty" style="color:var(--yellow)">\u26a0 N\u00e3o consegui renovar o acesso ao Gmail agora (sem resposta). Tente de novo em instantes.</div>';
+      return;
+    }
     var r = await fetch(WORKER, {
       method:'POST', headers:{'Content-Type':'application/json'},
       body: JSON.stringify({action:'fetch_emails', access_token:access_token, refresh_token:tokens.refresh_token})
     });
     var data = await r.json();
+    // Antes, um erro aqui caia em "Nenhum email nao lido".
+    if (data && data.error) {
+      if (ehErroDeAcesso(r.status, data.error)) {
+        registraFalha('acesso', 'HTTP '+r.status+' '+String(data.error).slice(0,200));
+        document.getElementById('results').innerHTML = '<div class="empty" style="color:var(--red)">\u26a0 Gmail desconectado. Use o bot\u00e3o Conectar o Gmail de novo, acima.</div>';
+      } else {
+        document.getElementById('results').innerHTML = '<div class="empty" style="color:var(--red)">\u26a0 A leitura dos e-mails falhou: '+esc(String(data.error).slice(0,200))+'</div>';
+      }
+      return;
+    }
     localStorage.setItem('jr_last_email_check', Date.now().toString());
     document.getElementById('lastCheck').textContent = new Date().toLocaleString('pt-BR');
     if (!data.emails || !data.emails.length) {
@@ -1241,6 +1312,10 @@ async function init() {
     return;
   }
   updateUI(!!getTokens());
+  // Ao abrir: se o acesso de uma hora ja venceu, tenta renovar agora, para a
+  // tela dizer se a conexao vale de fato (e nao so porque ha algo guardado).
+  var tk = getTokens();
+  if (tk && !getFalha() && tk.expires_at < Date.now() + 60000) { await getValidToken(); updateUI(true); }
 }
 
 init();
