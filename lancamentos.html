@@ -192,6 +192,7 @@ nav a.active, nav a:hover { background: var(--surface2); color: var(--accent); }
 .aistat.r { background: rgba(79,142,247,.1); border: 1px solid rgba(79,142,247,.2); color: var(--accent); }
 .aistat.ok { background: rgba(52,211,153,.1); border: 1px solid rgba(52,211,153,.2); color: var(--green); }
 .aistat.er { background: rgba(248,113,113,.1); border: 1px solid rgba(248,113,113,.2); color: var(--red); }
+.aistat.av { background: rgba(251,191,36,.1); border: 1px solid rgba(251,191,36,.25); color: var(--yellow, #fbbf24); }
 .aibadge { font-size: 10px; padding: 2px 6px; border-radius: 8px; background: rgba(79,142,247,.15); color: var(--accent); margin-left: 5px; }
 .spin { width: 14px; height: 14px; border: 2px solid rgba(255,255,255,.3); border-top-color: #fff; border-radius: 50%; animation: sp .7s linear infinite; display: inline-block; }
 @keyframes sp { to { transform: rotate(360deg); } }
@@ -954,7 +955,7 @@ document.addEventListener('focusout',function(e){
 // ============================================================
 const SB  = 'https://tggtktjblunlbsjbhlls.supabase.co';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRnZ3RrdGpibHVubGJzamJobGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyODM0MTksImV4cCI6MjA5MTg1OTQxOX0.POdSpd63K5WfCoLWn0LwqSm5SFRTOSEukLGRExCrP_o';
-const APP_VERSION = 'v2026.12.20-a';  // atualizar a cada publicação
+const APP_VERSION = 'v2026.12.21-a';  // atualizar a cada publicação
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 const PROXY = SB + '/functions/v1/analyze-receipt';
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
@@ -1488,12 +1489,9 @@ let SUBS = {
 };
 
 let CLABEL = {aluguel:'Aluguel',animais:'Animais',arranjos:'Arranjos Dom.',automovel:'Automóvel',contas:'Contas',saude:'Saúde',viagens:'Viagens',impostos:'Impostos',hobbies:'Hobbies',vestuario:'Vestuário',seguros:'Seguros',educacao:'Educação',salario:'Salário',bonus:'Bônus',dividendos:'Dividendos','outras-despesas':'Outras Desp.','outras-entradas':'Outras Entr.',utilitarios:'Utilitários',juros:'Juros','despesas-trabalho':'Trab.','taxas-bancarias':'Taxas',doacoes:'Doações'};
-// Mapa: 4 últimos dígitos do cartão -> conta. Editar aqui quando renovar/trocar cartão.
-const CARDMAP = {
-  '7346': 'santander-unique-visa',   // Visa Santander Unique
-  '7348': 'santander-unique-master', // Mastercard Santander Unique
-  '0213': 'porto-visa'               // Visa Porto Infinite
-};
+// Final do cartao -> conta: sai do cadastro (Contas > Editar > Finais do cartao),
+// nao mais de um mapa escrito aqui. Cartao novo nao exige mexer no codigo.
+// Spec claude/debito-no-comprovante-e-gmail-20-dez.md, item 1.
 const ALABEL = {'santander-unique-visa':'Santander Unique Visa','santander-unique-master':'Santander Unique Master','santander-cc':'Santander CC','porto-visa':'Porto Visa Infinite','xp':'XP','daycoval':'Daycoval','wise':'Wise'};
 const INCOPTS = ['Salário Bruto','13° Salário','Bônus','Férias','Outras Entradas'];
 const DEDOPTS = ['IR Retido na Fonte','INSS','IRRF 13°','INSS 13°','Adiantamento Salarial','Adiantamento 13°','Plano de Saúde','Vale Transporte','Vale-Alimentação/Refeição','Previdência Privada','Outros Descontos'];
@@ -1581,11 +1579,12 @@ async function runAI(px) {
     const res=await fetch(PROXY,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+((window.JRAuth&&JRAuth.token())||KEY)},body:JSON.stringify({image_b64:b64,image_mime:mime,type})});
     if(!res.ok) throw new Error('HTTP '+res.status);
     const d=await res.json();
-    if(type==='receipt') fillNormal(d);
+    let nota=null;
+    if(type==='receipt') nota=fillNormal(d);
     else if(type==='split') fillSplit(d);
     else if(type==='wise_transfer') fillCambio(d);
     else fillPayslip(d);
-    st.className='aistat ok'; st.textContent='✓ Lido! Revise os campos.';
+    st.className='aistat '+(nota&&nota.aviso?'av':'ok'); st.textContent='✓ Lido! Revise os campos.'+(nota?' '+nota.msg:'');
   } catch(e) {
     st.className='aistat er'; st.textContent='✕ Erro ao ler. Preencha manualmente.';
   }
@@ -1605,15 +1604,44 @@ function fillNormal(d) {
   if(d.payee) aplicaRegra('n');
   if(d.memo) document.getElementById('nMemo').value=d.memo;
   if(d.installments>1){document.getElementById('nInst').value=d.installments;calcInst();}
-  const acct=acctFromCard(d.card_last4);
-  if(acct){document.getElementById('nAcct').value=acct;badge('nAcctBadge');if(fxOn)checkWise();}
+  const r=contaDoComprovante(d.card_last4, d.card_mode);
+  if(r.acct){document.getElementById('nAcct').value=r.acct;badge('nAcctBadge');if(fxOn)checkWise();}
+  return r.msg ? {msg:r.msg, aviso:!!r.aviso} : null;
 }
 
-// Identifica a conta pelo final do cartão lido no comprovante
-function acctFromCard(last4){
+// Cartao do cadastro pelo final lido no comprovante (conta viva primeiro).
+function cartaoPorFinal(last4){
   if(!last4) return null;
-  const d=String(last4).replace(/\D/g,'').slice(-4);
-  return CARDMAP[d]||null;
+  const f=String(last4).replace(/\D/g,'').slice(-4);
+  if(f.length!==4) return null;
+  const cs=(window.contasCache||[]).filter(c=>c.tipo==='cartao' && String(c.cartao_finais||'').split(',').map(x=>x.trim()).includes(f));
+  return cs.find(c=>c.ativo!==false && !c.data_encerramento) || cs[0] || null;
+}
+// 'credito' | 'debito' | null. Qualquer outra coisa (inclusive o exemplo
+// 'credito|debito' copiado pela leitura) conta como "nao disse".
+function modoCartao(m){
+  const t=String(m||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+  if(t==='debito'||t==='debit') return 'debito';
+  if(t==='credito'||t==='credit') return 'credito';
+  return null;
+}
+// Decide a conta do lancamento lido no comprovante:
+//  credito (ou nao disse)  -> o cartao
+//  debito + cartao multiplo -> a conta de debito do cadastro
+//  debito + nao multiplo    -> o cartao, com aviso
+function contaDoComprovante(last4, modo){
+  const nomeDe=id=>{const c=(window.contasCache||[]).find(x=>x.id===id);return c?(c.nome||c.id):id;};
+  const card=cartaoPorFinal(last4);
+  if(!card){
+    const f=String(last4||'').replace(/\D/g,'').slice(-4);
+    return f.length===4 && (window.contasCache||[]).length
+      ? {acct:null, msg:'O final '+f+' não está em nenhum cartão do cadastro (Contas › Editar › Finais do cartão): escolha a conta.', aviso:true}
+      : {acct:null};
+  }
+  if(modoCartao(modo)!=='debito') return {acct:card.id};
+  const deb=card.cartao_multiplo && card.conta_debito && (window.contasCache||[]).some(x=>x.id===card.conta_debito) ? card.conta_debito : null;
+  if(deb) return {acct:deb, msg:'Compra no débito do '+nomeDe(card.id)+': lançada em '+nomeDe(deb)+'.'};
+  return {acct:card.id, msg:'O comprovante diz débito, mas o '+nomeDe(card.id)+' não está marcado como cartão múltiplo em Contas. Ficou no cartão: confira a conta.', aviso:true};
 }
 
 function fillSplit(d) {
@@ -2956,7 +2984,7 @@ async function exportIR() {
 // ============================================================
 // Guarda as contas para consultar regras (ex.: isencao de IOF)
 async function loadContasCache(){
-  try{ window.contasCache = await sbGet('contas','select=id,nome,tipo,sem_iof,ativo,data_encerramento&order=ordem.asc');
+  try{ window.contasCache = await sbGet('contas','select=id,nome,tipo,sem_iof,ativo,data_encerramento,cartao_finais,cartao_multiplo,conta_debito&order=ordem.asc');
        if(typeof checkWise==='function') checkWise();
        try{ montaSelectsConta(); }catch(e){ console.error('selects de conta:',e); }
   }catch(e){ window.contasCache=[]; }

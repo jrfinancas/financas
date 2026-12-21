@@ -211,6 +211,24 @@ html:has(.mfundo[style*="display: flex"]),body:has(.mfundo[style*="display: flex
       <div class="fg"><label class="fl">Limite R$</label>
         <div class="aw"><span class="ap">R$</span><input type="text" inputmode="decimal" class="fi" id="cLimite" placeholder="0,00" style="padding-left:32px"></div>
       </div>
+      <!-- Debito no comprovante (spec claude/debito-no-comprovante-e-gmail-20-dez.md, item 1):
+           o comprovante acha o cartao pelo final; se for cartao multiplo e o comprovante
+           disser debito, o lancamento vai para a conta corrente escolhida aqui. -->
+      <div class="fg"><label class="fl">Finais do cartão <span style="font-size:10px;color:var(--muted);font-weight:400;text-transform:none">(4 últimos dígitos; mais de um, separe por vírgula)</span></label>
+        <input type="text" inputmode="numeric" class="fi" id="cFinais" placeholder="Ex: 1234" autocomplete="off">
+        <div style="font-size:10px;color:var(--muted);margin-top:2px">a leitura do comprovante reconhece o cartão por estes números</div>
+      </div>
+      <div class="fr">
+        <div><label class="fl">Cartão múltiplo</label>
+          <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;padding:10px 0">
+            <input type="checkbox" id="cMultiplo" onchange="onMultiploChange()" style="width:16px;height:16px;accent-color:var(--accent)">
+            <span>Tem função débito</span>
+          </label>
+        </div>
+        <div id="cDebitoWrap" style="display:none"><label class="fl">Compra no débito sai de</label>
+          <select class="fs" id="cDebito"><option value="">— escolha a conta —</option></select>
+        </div>
+      </div>
     </div>
     <div class="fg">
       <label class="fl">Cor</label>
@@ -289,7 +307,7 @@ const SBH={'apikey':KEY,
 // SALT e AUTH saíram: o PIN local foi substituído por sessão real (auth.js).
 // Restos do esquema antigo são limpos uma vez, para não ficar lixo no aparelho.
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.20-c';
+const APP_VERSION='v2026.12.21-a';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -501,6 +519,26 @@ function onTipoChange(){
   const t=document.getElementById('cTipo').value;
   document.getElementById('cCartaoFields').style.display=t==='cartao'?'block':'none';
 }
+// Contas correntes vivas, para onde vai a compra no debito de um cartao multiplo.
+function montaSelectDebito(atual){
+  const sel=document.getElementById('cDebito'); if(!sel) return;
+  const viva=c=>c.ativo!==false && !c.data_encerramento;
+  const ops=contas.filter(c=>c.tipo==='corrente' && (viva(c) || c.id===atual));
+  sel.innerHTML='<option value="">— escolha a conta —</option>'+ops.map(c=>'<option value="'+esc(c.id)+'">'+esc(c.nome||c.id)+'</option>').join('');
+  sel.value=atual||'';
+}
+function onMultiploChange(){
+  const on=document.getElementById('cMultiplo').checked;
+  document.getElementById('cDebitoWrap').style.display=on?'block':'none';
+  if(on && document.getElementById('cDebito').options.length<=1) montaSelectDebito('');
+}
+// '1234, 5678' -> '1234,5678'; devolve null se vazio, false se invalido
+function normFinais(v){
+  const p=String(v||'').split(/[\s,;\/]+/).map(x=>x.trim()).filter(Boolean);
+  if(!p.length) return null;
+  if(p.some(x=>!/^\d{4}$/.test(x))) return false;
+  return [...new Set(p)].join(',');
+}
 
 // Soma os lancamentos de cada conta a partir da data de partida.
 // Regras: conta comum -> entrada soma, despesa subtrai.
@@ -552,7 +590,7 @@ async function loadContas(){
         <div class="conta-icon" style="background:${esc(c.cor)}22">${TIPO_ICONS[c.tipo]||'🏦'}</div>
         <div class="conta-body">
           <div class="conta-nome">${esc(c.nome)}</div>
-          <div class="conta-meta"><span class="tipo-badge tipo-${esc(c.tipo)}">${esc(TIPO_LABELS[c.tipo]||c.tipo)}</span>${c.banco?' · '+esc(c.banco):''}</div>
+          <div class="conta-meta"><span class="tipo-badge tipo-${esc(c.tipo)}">${esc(TIPO_LABELS[c.tipo]||c.tipo)}</span>${c.banco?' · '+esc(c.banco):''}${c.tipo==='cartao'&&c.cartao_multiplo?' · múltiplo':''}</div>
           <div class="conta-acts">
             <button class="conta-act edit" onclick="editConta(${jsa(c.id)})">✎ Editar</button>
             <button class="conta-act del" onclick="delConta(${jsa(c.id)})">✕ Remover</button>
@@ -594,6 +632,14 @@ async function saveConta(){
     conta.dia_fechamento=parseInt(document.getElementById('cFechamento').value)||null;
     conta.dia_vencimento=parseInt(document.getElementById('cVencimento').value)||null;
     conta.limite=vNum(document.getElementById('cLimite').value)||null;
+    const fin=normFinais(document.getElementById('cFinais').value);
+    if(fin===false){toast('⚠ Finais do cartão: use 4 dígitos, separados por vírgula','#fbbf24','#0d0f14');return;}
+    const mult=document.getElementById('cMultiplo').checked;
+    const deb=document.getElementById('cDebito').value||null;
+    if(mult && !deb){toast('⚠ Cartão múltiplo: escolha a conta de onde sai o débito','#fbbf24','#0d0f14');return;}
+    const dono=fin && contas.find(c=>c.id!==eid && c.cartao_finais && fin.split(',').some(f=>c.cartao_finais.split(',').includes(f)));
+    if(dono){toast('⚠ Este final já está em '+dono.nome,'#fbbf24','#0d0f14');return;}
+    conta.cartao_finais=fin; conta.cartao_multiplo=mult; conta.conta_debito=mult?deb:null;
   }
   try{
     if(eid){
@@ -627,6 +673,10 @@ function editConta(id){
     document.getElementById('cFechamento').value=c.dia_fechamento||'';
     document.getElementById('cVencimento').value=c.dia_vencimento||'';
     document.getElementById('cLimite').value=c.limite?fmt(c.limite):'';
+    document.getElementById('cFinais').value=(c.cartao_finais||'').split(',').filter(Boolean).join(', ');
+    document.getElementById('cMultiplo').checked=!!c.cartao_multiplo;
+    montaSelectDebito(c.conta_debito||'');
+    document.getElementById('cDebitoWrap').style.display=c.cartao_multiplo?'block':'none';
   }
   // Update color selection
   document.querySelectorAll('.color-btn').forEach(b=>{b.classList.toggle('sel',b.style.background===c.cor||b.style.backgroundColor===c.cor);});
@@ -644,11 +694,14 @@ function abrirConta(){ document.getElementById('contaModal').style.display='flex
 function novaConta(){ clearForm(); abrirConta(); }
 function fecharConta(){ document.getElementById('contaModal').style.display='none'; clearForm(); }
 function clearForm(){
-  ['cNome','cBanco','cSaldo','cFechamento','cVencimento','cLimite','cEditId','cEncerra'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
+  ['cNome','cBanco','cSaldo','cFechamento','cVencimento','cLimite','cEditId','cEncerra','cFinais'].forEach(id=>{const e=document.getElementById(id);if(e)e.value='';});
   // Encerramento, data de partida e IOF tambem voltam ao padrao: com a janela,
   // "Nova conta" depois de um Editar herdava esses tres campos da conta editada.
   document.getElementById('cDataBase').value='2026-05-01';
   document.getElementById('cSemIof').checked=false;
+  document.getElementById('cMultiplo').checked=false;
+  document.getElementById('cDebitoWrap').style.display='none';
+  montaSelectDebito('');
   document.getElementById('cTipo').value='corrente';
   document.getElementById('cCor').value='#4f8ef7';
   document.getElementById('cCartaoFields').style.display='none';

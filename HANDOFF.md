@@ -2,6 +2,32 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-21 (manhã, 2) — Duet: compra no débito lida no comprovante vai para a conta corrente (lancamentos.html v2026.12.21-a, contas.html v2026.12.21-a, leitura do comprovante v25)
+
+Spec do Claude (chat): `claude/debito-no-comprovante-e-gmail-20-dez.md`, item 1. Camada 2, nenhum dos três gatilhos (não toca IR nem ano declarado; no banco, só colunas novas em tabela existente, conferido depois que `anon` segue sem privilégio). **Para o Claude (chat) revisar.**
+
+**Feito**
+- Leitura do comprovante (Edge Function `analyze-receipt`, v24 → v25, pelo painel): o pedido de leitura de comprovante passou a pedir também `card_mode` (`credito`, `debito` ou nulo), com a instrução de nunca deduzir o modo pelo cartão, pela bandeira ou pelo final. Só essa frase e o campo no exemplo de resposta mudaram; os pedidos de e-mail, holerite, divisão e câmbio ficaram iguais.
+- Banco: `contas` ganhou `cartao_finais` (texto; quatro dígitos, vários separados por vírgula; *check* no formato), `cartao_multiplo` (boolean, padrão falso) e `conta_debito` (texto, referência a `contas.id`, `on delete set null`). `revoke all ... from anon` repetido na mesma execução; conferido depois: `anon` sem privilégio de tabela nem de coluna em `contas`, RLS ligada. Preenchidos os três cartões conforme a spec (os dois Unique múltiplos, débito na conta corrente do Santander; o Porto só crédito).
+- Contas (`contas.html`): na janela de cartão, campos "Finais do cartão", "Cartão múltiplo — Tem função débito" e "Compra no débito sai de" (lista das contas correntes vivas; a encerrada só aparece se já for a escolhida). Salvar recusa final fora do formato, múltiplo sem conta de débito e final que já está em outro cartão. A lista mostra "· múltiplo" no cartão marcado.
+- Lançamentos (`lancamentos.html`): o mapa de finais escrito no código (`CARDMAP`) saiu; o final é procurado no cadastro (`contasCache`, que agora traz as três colunas). Decisão em `contaDoComprovante`: crédito ou modo não dito → o cartão; débito + múltiplo → a conta de débito do cadastro, com uma linha dizendo isso; débito + não múltiplo → o cartão, com aviso amarelo; final que não está em nenhum cartão → conta em branco, com aviso; sem final → em branco, como antes. Modo diferente de crédito/débito (inclusive o exemplo copiado pela leitura) conta como não dito.
+
+**Levantamento dos lançamentos antigos (só leitura, nada alterado)**
+- Nenhuma compra no débito encontrada lançada no cartão. A leitura do banco (desde set/26) tem as compras no débito da conta corrente, e todas já estão na conta corrente do app; nenhuma tem par no cartão. As compras dos cartões de mai a nov/26 estão todas conciliadas com a fatura, menos três, que ficam para o Roberto olhar (lista nas notas da tarefa, fora do repositório). Uma delas parece duplicata de um PIX, sem relação com débito.
+
+**Testes (fora do repo)**
+- `comprovante.test.cjs`: 16 conferências da decisão (os cinco casos da spec, acento, final com asteriscos, segundo final, cartão encerrado com o mesmo final, conta de débito apagada, cadastro que não carregou).
+- Tela no Chrome, arquivo publicado + trechos (SHA-256 conferido antes e depois), dados fictícios: Contas em 320, 393, 440 e 1200 (editar, salvar, desligar múltiplo, final inválido e repetido bloqueados, nova conta limpa, sem rolagem lateral); Lançamentos em 393 com nove leituras simuladas, todas na conta esperada e com a mensagem certa.
+
+**Aberto**
+- `emails.html` ainda tem o mapa de finais próprio (não mexi: outra tarefa publicou a tela hoje). A captura por e-mail continua lançando no cartão pelo final, sem olhar crédito/débito. Quem mexer na tela: trocar pelo cadastro, como em Lançamentos.
+- A primeira leitura real de um comprovante de débito vai confirmar se a leitura devolve o modo; se vier nulo, o lançamento fica no cartão como antes.
+
+**Cuidado**
+- O histórico do git ainda guarda os finais dos cartões (estavam no código desde jul/26) e `emails.html` ainda os tem.
+- `lancamentos.html` tem no fim, desde `bfe4b88` (04/jul), um bloco de HTML que não é do app (borda e botões de uma extensão do navegador, salvos junto com a página). Não mexi.
+- Na janela de Contas em 393px, o campo de data "Encerramento" passa 3px da caixa (já era assim; a página não rola para o lado).
+
 ## 2026-12-21 (manhã) — Duet: Gmail não mente mais "conectado"; páginas de privacidade e termos (emails.html v2026.12.21-a, privacidade.html e termos.html novos)
 
 Spec do Claude (chat): `claude/debito-no-comprovante-e-gmail-20-dez.md`, item 2, e a fila de 21/dez em `claude/divisao-de-trabalho.md` (páginas de privacidade e termos). Camada 2, nenhum dos três gatilhos (só autenticação com o Gmail; nada no Supabase). **Para o Claude (chat) revisar.**
