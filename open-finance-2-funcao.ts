@@ -1,5 +1,5 @@
 // ============================================================
-// Finanças JR · Edge Function `sync-openfinance` · v2026.12.22-c
+// Finanças JR · Edge Function `sync-openfinance` · v2026.12.22-e
 //
 // Lê o extrato do banco na Pluggy (Pluggy Passport) e grava na área de
 // espera `of_staging`. Nada vai para `transactions`: quem casa e quem lança
@@ -28,11 +28,14 @@
 // DESLIGADO (o token próprio substitui o JWT). Sem token: 401, sem tocar no
 // banco nem na Pluggy. Além disso a função recusa rodar de novo antes de
 // INTERVALO_MIN desde a última tentativa (a Pluggy só atualiza a cada 24 h).
-// Cartões ficam fora desta fase: só contas BANK têm o extrato lido.
+// Fase B (22/12): cartões (contas CREDIT) também são lidos — transações na
+// área de espera, com fatura, parcela, data da compra, final do cartão e
+// tipo de operação, e as faturas em `of_faturas`. A regra 5 (conta vazia é
+// falha) continua valendo SÓ para conta bancária: cartão sem movimento é normal.
 // Usa Deno.serve nativo: import de deno.land/std quebra o boot.
 // ============================================================
 
-export const VERSAO = 'v2026.12.22-c';
+export const VERSAO = 'v2026.12.22-e';
 export const PLUGGY = 'https://api.pluggy.ai';
 export const RENOVAR = 'renove em https://passport.pluggy.ai, na Wallet, na conexão deste banco';
 const VENCIDA = ['USER_AUTHORIZATION_EXPIRED', 'CONSENT_EXPIRED'];
@@ -91,17 +94,20 @@ export function descricaoDe(t, tipo) {
 // entra: PENDING (ainda não liquidada; o id muda quando liquida), sem id,
 // sem data, sem valor. O sinal sai do `type`, não do sinal de `amount`:
 // a documentação não fixa o sinal para conta BANK, e o type é explícito.
-export function linhaStaging(t, itemId) {
+export function linhaStaging(t, itemId, cartao = false) {
   if (!t || typeof t !== 'object') return null;
   if (t.status && t.status !== 'POSTED') return null;
   const id = corta(t.id, 80);
   const data = typeof t.date === 'string' ? t.date.slice(0, 10) : null;
-  const amount = num2(t.amount);
+  // compra em moeda estrangeira no cartão: o valor em reais vem em
+  // amountInAccountCurrency, e é o que o app tem lançado (fase B, item 7)
+  const emReais = cartao ? num2(t.amountInAccountCurrency) : null;
+  const amount = emReais !== null ? emReais : num2(t.amount);
   if (!id || !data || !/^\d{4}-\d{2}-\d{2}$/.test(data) || amount === null) return null;
   const tipo = t.type === 'DEBIT' ? 'DEBIT' : t.type === 'CREDIT' ? 'CREDIT' : null;
   if (!tipo) return null;
   const valor = tipo === 'DEBIT' ? -Math.abs(amount) : Math.abs(amount);
-  return {
+  const l = {
     tx_id: id,
     account_id: corta(t.accountId, 80),
     item_id: itemId,
@@ -111,8 +117,47 @@ export function linhaStaging(t, itemId) {
     descricao: descricaoDe(t, tipo),
     descricao_bruta: corta(t.descriptionRaw, 300),
     saldo: num2(t.balance),
-    moeda: corta(t.currencyCode, 8),
+    moeda: emReais !== null ? 'BRL' : corta(t.currencyCode, 8),
     categoria_banco: corta(t.category, 80),
+  };
+  if (!cartao) return l;
+  // Cartão: todas as linhas levam as mesmas chaves (o envio em lote exige)
+  const m = (t.creditCardMetadata && typeof t.creditCardMetadata === 'object') ? t.creditCardMetadata : {};
+  const tot = parseInt(m.totalInstallments, 10), num = parseInt(m.installmentNumber, 10);
+  const parc = Number.isFinite(tot) && tot > 1 && Number.isFinite(num) && num >= 1 && num <= tot;
+  const compra = typeof m.purchaseDate === 'string' ? m.purchaseDate.slice(0, 10) : null;
+  const digitos = String(m.cardNumber == null ? '' : m.cardNumber).replace(/\D/g, '');
+  l.fatura_id = corta(m.billId, 80);
+  l.parcela_num = parc ? num : null;
+  l.parcelas_total = parc ? tot : null;
+  l.data_compra = parc && compra && /^\d{4}-\d{2}-\d{2}$/.test(compra) ? compra : null;
+  l.cartao_final = digitos.length >= 4 ? digitos.slice(-4) : null;
+  l.operacao = corta(t.operationType, 40);
+  return l;
+}
+
+// Fatura de cartão (GET /bills) → linha de of_faturas. O total é guardado
+// como o banco manda, mas é INFORMATIVO: a sondagem de 22/12 mostrou que ele
+// não é a soma das transações ligadas à fatura (22 de 24 fora por mais de 5%).
+export function linhaFatura(b, accountId, itemId, agoraISO) {
+  if (!b || typeof b !== 'object') return null;
+  const id = corta(b.id, 80);
+  if (!id) return null;
+  const dia10 = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
+  const soma = (xs) => Array.isArray(xs) && xs.length
+    ? num2(xs.reduce((s, x) => s + Math.abs(Number(x && x.amount) || 0), 0)) : null;
+  return {
+    fatura_id: id,
+    account_id: corta(accountId, 80),
+    item_id: itemId,
+    fechamento: dia10(b.billClosingDate),
+    vencimento: dia10(b.dueDate),
+    total: num2(b.totalAmount),
+    minimo: num2(b.minimumPaymentAmount),
+    encargos: soma(b.financeCharges),
+    pagamentos: soma(b.payments),
+    moeda: corta(b.totalAmountCurrencyCode, 8),
+    lido_em: agoraISO,
   };
 }
 
@@ -218,6 +263,19 @@ export async function lerTransacoes(apiKey, accountId, dateFrom, chama = pluggy)
   throw new Error('mais de ' + MAX_PAGINAS + ' páginas de transações numa conta');
 }
 
+export async function lerFaturas(apiKey, accountId, chama = pluggy) {
+  const p1 = await chama('/bills?accountId=' + encodeURIComponent(accountId), apiKey);
+  if (!p1 || !Array.isArray(p1.results)) throw new Error('resposta de faturas sem results');
+  const todas = [...p1.results];
+  const paginas = Math.min(Number(p1.totalPages) || 1, 10);
+  for (let pg = 2; pg <= paginas; pg++) {
+    const p = await chama('/bills?accountId=' + encodeURIComponent(accountId) + '&page=' + pg, apiKey);
+    if (!p || !Array.isArray(p.results)) throw new Error('resposta de faturas sem results');
+    todas.push(...p.results);
+  }
+  return todas;
+}
+
 function resposta(status, obj) {
   return new Response(JSON.stringify(obj), {
     status, headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
@@ -312,6 +370,8 @@ export async function trata(req, env = (k) => Deno.env.get(k), chamaPluggy = plu
     transacoes: resultados.reduce((s, r) => s + (r.transacoes || 0), 0),
     zeradas: resultados.reduce((s, r) => s + (r.zeradas || 0), 0),
     paradas: resultados.reduce((s, r) => s + (r.paradas || 0), 0),
+    cartoes: resultados.reduce((s, r) => s + (r.cartoes || 0), 0),
+    faturas: resultados.reduce((s, r) => s + (r.faturas || 0), 0),
   });
 }
 
@@ -355,6 +415,7 @@ export async function leItem(ITEM, { apiKey, erroAuth, sb, registra, chamaPluggy
     const contas = await chamaPluggy('/accounts?itemId=' + qi, apiKey);
     const lista = (contas && Array.isArray(contas.results)) ? contas.results : [];
     const bancos = lista.filter(a => a && a.type === 'BANK' && a.id);
+    const cartoes = lista.filter(a => a && a.type === 'CREDIT' && a.id);
     if (!bancos.length) {
       await reg({ ok: false, ...comum, motivo: 'a Pluggy devolveu zero contas bancárias com o item saudável', contas: lista.length });
       return { ok: false, contas: lista.length };
@@ -386,6 +447,31 @@ export async function leItem(ITEM, { apiKey, erroAuth, sb, registra, chamaPluggy
       total += linhas.length;
     }
 
+    // Cartões (fase B): transações na área de espera e faturas em of_faturas.
+    // Fora da regra 5: cartão sem nenhuma transação é normal (dois dos quatro
+    // cartões do Santander não têm movimento no ano). Erro de leitura, sim,
+    // derruba a conexão, como qualquer erro.
+    let totalCartao = 0, nFaturas = 0;
+    for (const a of cartoes) {
+      const brutas = await lerTransacoes(apiKey, a.id, desde, chamaPluggy);
+      const linhas = brutas.map(t => linhaStaging({ ...t, accountId: (t && t.accountId) || a.id }, ITEM, true)).filter(Boolean);
+      for (let i = 0; i < linhas.length; i += 500) {
+        await sb('of_staging?on_conflict=tx_id', {
+          method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify(linhas.slice(i, i + 500)),
+        });
+      }
+      totalCartao += linhas.length;
+      const fats = (await lerFaturas(apiKey, a.id, chamaPluggy)).map(b => linhaFatura(b, a.id, ITEM, agora)).filter(Boolean);
+      if (fats.length) {
+        await sb('of_faturas?on_conflict=fatura_id', {
+          method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+          body: JSON.stringify(fats),
+        });
+      }
+      nFaturas += fats.length;
+    }
+
     // leitura inteiramente vazia, ou conta em uso vazia: é a autorização
     // vencida com 200 e lista vazia. Nunca "período sem movimento" (regra 5,
     // por conexão).
@@ -401,10 +487,12 @@ export async function leItem(ITEM, { apiKey, erroAuth, sb, registra, chamaPluggy
     if (vencidas.length) partes.push(vencidas.length + ' conta(s) marcada(s) como parada(s) passaram a ter saldo ou movimento: a marca não vale mais');
     if (!ok && !vencidas.length) partes.push('pode ser a autorização vencida (' + RENOVAR + ')');
     if (ok && paradas.length) partes.push(paradas.length + ' conta parada conhecida, sem saldo, ignorada');
-    await reg({ ok, ...comum, contas: lista.length, transacoes: total,
+    if (cartoes.length) partes.push(cartoes.length + ' cartão(ões): ' + totalCartao + ' transações, ' + nFaturas + ' faturas');
+    await reg({ ok, ...comum, contas: lista.length, transacoes: total + totalCartao,
                 zeradas: zeradas.length ? zeradas.join(',') : null,
                 motivo: partes.length ? partes.join('; ') : null });
-    return { ok, contas: lista.length, transacoes: total, zeradas: zeradas.length, paradas: paradas.length };
+    return { ok, contas: lista.length, transacoes: total + totalCartao, zeradas: zeradas.length, paradas: paradas.length,
+             cartoes: cartoes.length, faturas: nFaturas };
   } catch (e) {
     // a mensagem nunca carrega segredo: só caminho e código HTTP
     const motivo = String(e && e.message || e).slice(0, 200);
