@@ -1,5 +1,5 @@
 // ============================================================
-// Finanças JR · Edge Function `sync-openfinance` · v2026.12.22-a
+// Finanças JR · Edge Function `sync-openfinance` · v2026.12.22-b
 //
 // Lê o extrato do banco na Pluggy (Pluggy Passport) e grava na área de
 // espera `of_staging`. Nada vai para `transactions`: quem casa e quem lança
@@ -32,7 +32,7 @@
 // Usa Deno.serve nativo: import de deno.land/std quebra o boot.
 // ============================================================
 
-export const VERSAO = 'v2026.12.22-a';
+export const VERSAO = 'v2026.12.22-b';
 export const PLUGGY = 'https://api.pluggy.ai';
 export const RENOVAR = 'renove em https://passport.pluggy.ai, na Wallet, na conexão deste banco';
 const VENCIDA = ['USER_AUTHORIZATION_EXPIRED', 'CONSENT_EXPIRED'];
@@ -498,6 +498,9 @@ export function estatFaturas(txs, bills, hojeISO) {
                mais_encargos_menos_pagamentos: 0, nenhuma: 0 },
     diferenca_igual_um_encargo: 0, diferenca_igual_pagamentos_da_anterior: 0, diferenca_igual_total_da_anterior: 0,
     diferenca_sinal: {}, faturas_sem_transacao: 0,
+    formula_b: { compras_menos_creditos_sem_pag_fatura: 0, compras_menos_estornos: 0, sem_pag_fatura_mais_encargos: 0,
+                 compras_menos_estornos_mais_encargos: 0, nenhuma: 0, distancia: {} },
+    credito_pagamento_igual_a_uma_compra: 0,
     encargos_por_tipo: {}, pagamentos_por_tipo: {}, pagamentos_por_modo: {},
     credito: { quantidade: 0, com_billId: 0, por_paymentType: {}, por_operationType: {}, por_feeType: {},
                valor_igual_a_um_pagamento: 0, descricao_tem_pagamento: 0, descricao_tem_estorno: 0, amount_negativo: 0 },
@@ -535,6 +538,25 @@ export function estatFaturas(txs, bills, hojeISO) {
     const C = minhas.filter(t => t.type === 'CREDIT').reduce((s, t) => s + cent(t.amount), 0);
     const F = (b.financeCharges || []).reduce((s, f) => s + cent(f.amount), 0);
     const P = (b.payments || []).reduce((s, p) => s + cent(p.amount), 0);
+    // 22/12-b: o crédito de PAGAMENTO_FATURA vem ligado à fatura e não é compra
+    // nem estorno; as fórmulas abaixo o tiram da conta.
+    const op = (t) => String(t.operationType || '');
+    const Cpf = minhas.filter(t => t.type === 'CREDIT' && op(t) === 'PAGAMENTO_FATURA').reduce((s, t) => s + cent(t.amount), 0);
+    const Cest = minhas.filter(t => t.type === 'CREDIT' && op(t) === 'ESTORNO').reduce((s, t) => s + cent(t.amount), 0);
+    const Tb = cent(b.totalAmount);
+    const g = (k, x) => { if (Math.abs(x - Tb) <= 1) { e.formula_b[k]++; return true; } return false; };
+    let algumaB = false;
+    algumaB = g('compras_menos_creditos_sem_pag_fatura', D - (C - Cpf)) || algumaB;
+    algumaB = g('compras_menos_estornos', D - Cest) || algumaB;
+    algumaB = g('sem_pag_fatura_mais_encargos', D - (C - Cpf) + F) || algumaB;
+    algumaB = g('compras_menos_estornos_mais_encargos', D - Cest + F) || algumaB;
+    if (!algumaB) {
+      e.formula_b.nenhuma++;
+      const x = Math.abs(Tb - (D - (C - Cpf)));
+      conta1(e.formula_b.distancia, x <= 100 ? 'ate_1_real' : x * 100 <= Tb ? 'ate_1pct' : x * 20 <= Tb ? 'ate_5pct' : 'mais_5pct');
+    }
+    for (const c of minhas.filter(t => t.type === 'CREDIT' && op(t) === 'PAGAMENTO'))
+      if (minhas.some(d => d.type !== 'CREDIT' && cent(d.amount) === cent(c.amount))) e.credito_pagamento_igual_a_uma_compra++;
     const T = cent(b.totalAmount);
     const perto = (x) => Math.abs(x - T) <= 1;
     let alguma = false;
