@@ -2,6 +2,24 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-22 — Duet: Open Finance, fase B começou — segunda sondagem (faturas) pronta, NÃO publicada
+
+**Portão:** cumprido. Leituras agendadas de 19, 20 e 21/12 verdes nas três conexões (workflow `openfinance.yml` com sucesso nos três dias; o agendamento das 11h30 UTC tem rodado com horas de atraso, entre 16h e 20h UTC).
+
+**Feito**
+- `open-finance-2-funcao.ts` v2026.12.22-a no repositório (commit a09eefa): modo de sondagem `faturas`, só contagens (`estatFaturas`): quantas faturas fechadas batem com o total do banco por fórmula (compras − créditos; + encargos; só compras; − encargos; + encargos − pagamentos), se a diferença é um encargo, o pagamento ou o total da fatura anterior; e como vêm as transações CREDIT do cartão (paymentType, operationType, feeType, valor igual a um pagamento da fatura, palavras de pagamento/estorno na descrição — só contadas). Workflow aceita `sonda=faturas`. Testes: funcao 44 ok, sonda 22 ok, faturas 12 ok (sem valor, id ou descrição no log).
+- **A função no ar continua v2026.12.18-f.** A publicação pelo painel foi barrada pela proteção automática da sessão (rodada sem o Roberto presente). O repositório está à frente do que roda: quem publicar a partir do repositório leva a sondagem nova junto; a leitura diária não muda. `sonda=faturas` no ar hoje responde 400.
+
+**Para o Claude (chat) revisar — a especificação da fase B contra o código e o banco reais**
+1. `montaCandidatos` (Conciliação) agrupa por `group_id`, e o Lançamentos grava o MESMO `group_id` em todas as parcelas de uma compra: sem mudança, as N parcelas virariam UM candidato com a soma. No cartão, parcela (`installments > 1`) tem de ser candidato próprio. Vou tratar na implementação; registro porque a seção 3.1 supõe um para um.
+2. Pagamento × estorno: a seção 3.3 manda deixar o pagamento de fora "por paymentType/CREDIT", mas estorno também é CREDIT e no app é receita no cartão. A sondagem 18/12 não mostrou como separar. É o que a sondagem `faturas` mede.
+3. A conferência da seção 5 (soma das compras = total da fatura) supõe uma fórmula. Total de fatura costuma carregar saldo anterior, encargos e pagamento parcial; se não fechar na maioria, a tela recusaria quase tudo. Também medido pela sondagem `faturas`.
+4. Lado do app (conferido no banco, 22/12): três cartões no app — os dois Unique do Santander e o Porto. O Porto não vem pela Pluggy (não conectado). Parcelas desde a data de partida: todas com número e total de parcelas preenchidos; só 5 lançamentos com "n/m" no texto sem os campos de parcela.
+
+**Aberto**
+- Publicar a v2026.12.22-a (sim do Roberto) e disparar `sonda=faturas`; com o resultado, implementar a fase B. A tabela de faturas (6.2) segue sendo gatilho 3.
+- `multi.test.mjs` (fora do repositório) falha no caso "renovação da XP 1 abre âncora nova" também com a versão antiga: dependência de data no teste, não regressão.
+
 ## 2026-12-21 (noite) — Duet: pedidos da revisão de 21/dez sobre a reserva (contas.html v2026.12.21-b)
 
 Revisão do Claude (chat): `claude/revisao-21-dez.md`, seções 1.1, 1.2 e 8. Camada 2, nenhum dos três gatilhos. **Para o Claude (chat) revisar.**
