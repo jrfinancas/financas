@@ -1,6 +1,6 @@
 /* ============================================================
    reserva.js — meses de reserva e regra dos 10% do líquido
-   v2026.12.20-b
+   v2026.12.22-a
 
    Especificação: claude/regra-dos-10-e-meses-de-reserva.md (19/dez/2026),
    com as escolhas do Roberto em 20/dez:
@@ -15,6 +15,9 @@
      5. liquidez por ativo, pré-marcada pelo tipo e corrigida por ele no ✎.
    A rescisão fica inteira fora da regra (decisão dele, 19/dez).
 
+   O dia de hoje em São Paulo também mora aqui (JRReserva.hojeSP), para
+   Lançamentos, Investimentos, Contas, Faturas e E-mails usarem o mesmo.
+
    Este arquivo é a ÚNICA cópia destas regras. Investimentos e Lançamentos
    chamam JRReserva. O saldo das contas também mora aqui: a tela Contas usa
    JRReserva.movimentosContas, para não haver uma segunda conta de saldo.
@@ -24,6 +27,17 @@
    ============================================================ */
 'use strict';
 (function (raiz) {
+
+  // ---------- Dia de hoje em São Paulo (22/dez/2026) ----------
+  // A ÚNICA fonte do "hoje" das telas que gravam data ou calculam saldo.
+  // O dia UTC (toISOString) vira o dia seguinte entre 21h e meia-noite em
+  // São Paulo: lançamento nascia datado de amanhã (e ficava fora do saldo) e
+  // a posição dos Investimentos era gravada com a data de amanhã.
+  // Se o navegador não souber o fuso, cai no dia UTC (o comportamento antigo).
+  function hojeSP() {
+    try { return new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' }); }
+    catch (e) { return new Date().toISOString().slice(0, 10); }
+  }
 
   // ---------- Saldo das contas (antes só em contas.html) ----------
   // Regras: conta comum -> entrada soma, despesa subtrai, transferência sai.
@@ -226,7 +240,7 @@
       falta: r2(Math.max(0, meta - aplicado)), pct: meta > 0 ? Math.min(100, Math.round(aplicado / meta * 100)) : null };
   }
 
-  const api = { movimentosContas, saldoConta, contaNoGasto, gastoMensal, ehPrevidencia, MESES_GASTO, LIQUIDEZ, liquidezPorTipo,
+  const api = { hojeSP, movimentosContas, saldoConta, contaNoGasto, gastoMensal, ehPrevidencia, MESES_GASTO, LIQUIDEZ, liquidezPorTipo,
     reserva, meses, liquidoDoMes, dezPorCento, ehRescisao, abatidoNoMemo, metaDoAno, RETIDO_FOLHA };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   raiz.JRReserva = api;

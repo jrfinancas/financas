@@ -2,6 +2,29 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-22 (noite, 2) — Duet: achados da revisão de 22/dez (seções 2, 3, 6, 7, 8, 9 e o 44px da chave)
+
+Tarefa pedida pelo Roberto (Tarefas). Nenhum dado mudou; só código. Nenhum dos três gatilhos (IR, ano declarado, segurança do Supabase).
+
+**Feito**
+- `lancamentos.html` v2026.12.22-a — **bloco da extensão apagado** (seção 6): as 18 linhas do fim (barra fixa "Claude is active in this tab group" e moldura laranja) e também o `<style id="claude-agent-animation-styles">` que vinha junto no `<head>`. Nenhum `claude-*` sobra no arquivo.
+- **Aviso de débito em três mensagens** (seção 2): não é múltiplo × é múltiplo e está sem conta de débito × é múltiplo e a conta de débito do cadastro não existe mais. E, quando o cadastro de contas não carregou, a tela diz "Não consegui ler o cadastro de contas…" em vez de silêncio.
+- **Um "hoje" só, o de São Paulo** (seção 3): `JRReserva.hojeSP()` em `reserva.js` v2026.12.22-a. Usado por `lancamentos` (`TODAY`, data da Wise, próxima data de recorrente), `investimentos` v2026.12.22-a (`TODAY`, que grava `data_preco` e `posicoes_hist.data`, e `hojeSP`), `contas` v2026.12.22-a (`HOJE_ISO`), `faturas` v2026.12.22-a (data padrão do pagamento) e `emails` v2026.12.22-a (data padrão e `last_used`). `faturas` e `emails` passaram a carregar `reserva.js` (só funções puras). `conciliacao.html` não foi tocado (seção 3 diz inócuo; e está no ramo da fase B).
+- `emails.html` — **o mapa com os quatro dígitos dos cartões saiu** (seção 8). O final lido no e-mail é procurado no cadastro (Contas › Editar › Finais do cartão), como em Lançamentos; cartão vivo ganha do encerrado. Mensagens: final fora do cadastro, e cadastro que não carregou. O select de conta da sugestão sai do cadastro (contas vivas, na ordem de Contas); a lista fixa ficou só como recuo se o cadastro não carregar. Débito no e-mail continua **aberto**: quem lê o e-mail é o Worker, fora do repositório, e ele não devolve crédito/débito.
+- `emails.html` — **queda do Gmail só com `invalid_grant` ou 401** (seção 7). Qualquer outra resposta da renovação (502 com página de erro, 500) conta como "sem resposta": a tela pede para tentar de novo e não exige reautorizar no Google.
+- `contas.html` — `CONTAS_CARTAO` saiu; `isCartao` é `c.tipo==='cartao'` (seção 9). A chave "Tem função débito" tem 44px de altura (153x44 em 393px; era 153x37).
+
+**Testes** (fora do repositório): comprovante 10 cenas, e-mails 13 (finais do cadastro + sete respostas da renovação), dia de SP 3 (02:30 UTC de 23/12 = 22/12 em SP). Páginas carregadas inteiras no Chrome, com dados fictícios, a partir do publicado + estes trechos (SHA conferido): sem erro de script em Lançamentos (393 e 1200), E-mails, Investimentos, Contas (320 e 393) e Faturas; nenhum elemento fixo com `z-index` no topo em Lançamentos; Lançamentos não rola para o lado em 393.
+
+**Para o Claude (chat) revisar** — camada 2, pequeno: as três mensagens de débito (`contaDoComprovante`), `acctFromEmail`/`cartaoPorFinalEmail` e a condição `morreu` em `getValidToken` (`emails.html`).
+
+**Aberto**
+- Os quatro dígitos continuam nas versões antigas de `emails.html` e `lancamentos.html` no histórico do git (público). Reescrever o histórico é decisão do Roberto; não feito.
+- E-mails: crédito/débito depende do Worker (fora do repositório).
+- Contas, janela Editar no Chrome do Mac em 393px: o campo de data de Encerramento passa 4px da caixa (igual antes desta publicação; na medição da revisão, com outro navegador, deu 0).
+- Alvos de 44px de Lançamentos (status do comprovante, Limpar, Ler com IA) e a rolagem lateral abaixo de 390px: sem mudança.
+- Gmail: o bloco de 21/dez deixava a reconexão como passo do Roberto. Feito por ele em 21/12, depois de o aplicativo do Google passar a "Em produção".
+
 ## 2026-12-22 (noite) — Duet: Open Finance FASE B montada no ramo `fase-b-faturas` — PARA REVISÃO (gatilho 3), nada publicado
 
 Decisão do Roberto (22/12, 18h17 SP): **cada cartão do Unique tem a sua fatura** ("Uma para cada cartão"). Então a conferência do total (seção 5) é **só informativa**, como a seção 5-bis prevê para esse caso. A sondagem conjunta (v2026.12.22-d, razão mês a mês e totais iguais entre cartões) ficou pronta e não foi publicada: a resposta dele tornou desnecessária.

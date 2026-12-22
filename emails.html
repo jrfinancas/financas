@@ -3,6 +3,7 @@
 <head>
 <script src="auth.js"></script>
 <script src="regras.js"></script>
+<script src="reserva.js"></script>
 <script>
 'use strict';
 // ============================================================
@@ -188,7 +189,7 @@ document.addEventListener('focusout',function(e){
 <div class="toast" id="toast"></div>
 
 <script>
-var APP_VERSION='v2026.12.21-a';
+var APP_VERSION='v2026.12.22-a';
 document.addEventListener('DOMContentLoaded',function(){
   var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;
   // Esta tela não tinha login próprio; o auth.js injeta o dele.
@@ -229,12 +230,15 @@ var SUBS = {
   utilitarios:['Água','Eletricidade','Gás'], vestuario:['Vestuário'], viagens:['Acomodação','Alimentação','Transporte'],
   salario:['13° Salário','Salário Bruto'], bonus:['Bônus'], dividendos:['Dividendos','JCP'], 'outras-entradas':['Outros Créditos']
 };
-// Mapa: 4 últimos dígitos do cartão -> conta (mesmo da aba Lançamentos)
-var CARDMAP = {
-  '7346': 'santander-unique-visa',   // Visa Santander Unique
-  '7348': 'santander-unique-master', // Mastercard Santander Unique
-  '0213': 'porto-visa'               // Visa Porto Infinite
-};
+// O final do cartão é procurado no CADASTRO (Contas › Editar › Finais do
+// cartão), o mesmo que a aba Lançamentos usa desde 21/dez. Antes havia aqui
+// um mapa com os finais escritos no código, num repositório público. 22/dez.
+function cartaoPorFinalEmail(l4){
+  var cs = (window.contasCache||[]).filter(function(c){
+    return c.tipo==='cartao' && String(c.cartao_finais||'').split(',').map(function(x){return x.trim();}).indexOf(l4)>=0;
+  });
+  return cs.filter(function(c){ return c.ativo!==false && !c.data_encerramento; })[0] || cs[0] || null;
+}
 // Procura "final 1234", "****1234", "terminado em 1234" etc. no texto do e-mail
 function cardFromText(t){
   if(!t) return null;
@@ -246,7 +250,10 @@ function acctFromEmail(sug, email){
         || cardFromText(email && email.preview) || cardFromText(email && email.subject);
   if(!l4) return null;
   l4 = String(l4).replace(/\D/g,'').slice(-4);
-  return CARDMAP[l4] ? {acct:CARDMAP[l4], last4:l4} : {acct:null, last4:l4};
+  if(l4.length!==4) return null;
+  if(!(window.contasCache||[]).length) return {acct:null, last4:l4, semCadastro:true};
+  var c = cartaoPorFinalEmail(l4);
+  return {acct: c ? c.id : null, last4:l4};
 }
 
 var DESP_CATS = [['aluguel','Aluguel'],['animais','Animais de Estimação'],['arranjos','Arranjos Domésticos'],['automovel','Automóvel'],['contas','Contas'],['despesas-trabalho','Desp. Trabalho'],['doacoes','Doações'],['educacao','Educação'],['hobbies','Hobbies e Lazer'],['impostos','Impostos'],['juros','Juros'],['outras-despesas','Outras Despesas'],['saude','Saúde e Fitness'],['seguros','Seguros'],['taxas-bancarias','Taxas Bancárias'],['utilitarios','Utilitários'],['vestuario','Vestuário'],['viagens','Viagens']];
@@ -527,7 +534,16 @@ async function getValidToken() {
     localStorage.setItem(TOKEN_KEY, JSON.stringify(tokens));
     return tokens.access_token;
   }
+  // Queda so quando a resposta diz de fato que a autorizacao morreu
+  // (invalid_grant do Google, ou 401). Qualquer outra resposta inesperada
+  // (um 502 com pagina de erro, por exemplo) conta como "sem resposta": nao
+  // obriga a reautorizar no Google. Revisao de 22/dez, secao 7.
   var err = d && (d.error || d.error_description);
+  var morreu = (r && r.status === 401) || err === 'invalid_grant' || /invalid_grant/.test(String(d && d.error_description || ''));
+  if (!morreu) {
+    try{ console.warn('[Gmail] renovacao com resposta inesperada:', 'HTTP '+(r && r.status), d ? JSON.stringify(d).slice(0,200) : 'resposta ilegivel'); }catch(_){}
+    return null;
+  }
   registraFalha(err === 'invalid_grant' ? 'expirou' : 'renovacao',
                 'HTTP '+(r && r.status)+' '+(d ? JSON.stringify(d) : 'resposta ilegivel'));
   return null;
@@ -567,8 +583,9 @@ function updateUI(connected) {
 
 async function loadContasCache(){
   try{
-    var r=await fetch(SB+'/rest/v1/contas?select=id,nome,sem_iof',{headers:SBH});
-    window.contasCache=await r.json();
+    var r=await fetch(SB+'/rest/v1/contas?select=id,nome,tipo,sem_iof,ativo,data_encerramento,cartao_finais&order=ordem.asc',{headers:SBH});
+    var d=await r.json();
+    window.contasCache=Array.isArray(d)?d:[];
   }catch(e){ window.contasCache=[]; }
 }
 
@@ -812,21 +829,31 @@ async function getSuggestion(idx, forcar) {
 }
 
 function renderSuggestion(idx, sug, email) {
-  var today = new Date().toISOString().slice(0,10);
+  var today = JRReserva.hojeSP();
   function optsOf(arr){ return arr.map(function(c){
     return '<option value="'+esc(c[0])+'"'+(c[0]===sug.category?' selected':'')+'>'+esc(c[1])+'</option>'; }).join(''); }
   var catOpts = '<option value="">Selecionar...</option>'
     + '<optgroup label="Despesas">'+optsOf(DESP_CATS)+'</optgroup>'
     + '<optgroup label="Receitas">'+optsOf(RECE_CATS)+'</optgroup>';
-  var accts = [['santander-cc','Santander CC'],['santander-unique-visa','Santander Unique Visa'],['santander-unique-master','Santander Unique Master'],['porto-visa','Porto Visa Infinite'],['xp','XP'],['daycoval','Daycoval'],['wise','Wise'],['carteira','Carteira']];
+  // Contas do cadastro (vivas), na ordem de Contas; a lista fixa só vale se o
+  // cadastro não carregar.
+  var vivas = (window.contasCache||[]).filter(function(c){ return c.ativo!==false && !c.data_encerramento; });
+  var accts = vivas.length ? vivas.map(function(c){ return [c.id, c.nome||c.id]; })
+    : [['santander-cc','Santander CC'],['santander-unique-visa','Santander Unique Visa'],['santander-unique-master','Santander Unique Master'],['porto-visa','Porto Visa Infinite'],['xp','XP'],['daycoval','Daycoval'],['wise','Wise'],['carteira','Carteira']];
   // O final do cartão manda mais que o palpite da IA
   var cardInfo = acctFromEmail(sug, email);
   var acctSel = (cardInfo && cardInfo.acct) ? cardInfo.acct : (sug.account||'santander-cc');
+  if (!accts.some(function(a){ return a[0]===acctSel; })) {
+    var cx = (window.contasCache||[]).find(function(c){ return c.id===acctSel; });
+    accts.push([acctSel, cx ? (cx.nome||cx.id) : acctSel]);
+  }
   var cardNote = cardInfo ? (cardInfo.acct
       ? '<div style="grid-column:1/-1;font-size:11px;color:var(--green)">💳 Cartão final '+esc(cardInfo.last4)+' → conta preenchida automaticamente</div>'
-      : '<div style="grid-column:1/-1;font-size:11px;color:var(--yellow)">💳 Cartão final '+esc(cardInfo.last4)+' não está mapeado — confira a conta</div>') : '';
+      : cardInfo.semCadastro
+      ? '<div style="grid-column:1/-1;font-size:11px;color:var(--yellow)">💳 Não consegui ler o cadastro de contas, então não sei de que cartão é o final '+esc(cardInfo.last4)+' — confira a conta</div>'
+      : '<div style="grid-column:1/-1;font-size:11px;color:var(--yellow)">💳 O final '+esc(cardInfo.last4)+' não está em nenhum cartão do cadastro (Contas › Editar › Finais do cartão) — confira a conta</div>') : '';
   var acctOpts = accts.map(function(a){
-    return '<option value="'+a[0]+'"'+(a[0]===acctSel?' selected':'')+'>'+a[1]+'</option>';
+    return '<option value="'+esc(a[0])+'"'+(a[0]===acctSel?' selected':'')+'>'+esc(a[1])+'</option>';
   }).join('');
   // Compra em moeda estrangeira: bloco editavel (abre sozinho quando a IA detecta)
   var moeda = (sug.currency && sug.currency !== 'BRL') ? sug.currency : '';
@@ -1038,7 +1065,7 @@ function confirmaParecido(nome){
 // Mantem o cadastro (payees) em dia: soma um uso, ou cria o fornecedor novo
 async function registraFornecedor(nome, cat, sub, acct){
   try {
-    var hoje = new Date().toISOString().slice(0,10), p = FORN.cad[nome];
+    var hoje = JRReserva.hojeSP(), p = FORN.cad[nome];
     if (p && p.id) {
       await fetch(SB+'/rest/v1/payees?id=eq.'+encodeURIComponent(p.id), {method:'PATCH',
         headers:Object.assign({}, SBH, {'Prefer':'return=minimal'}),

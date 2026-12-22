@@ -560,7 +560,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.21-a';
+const APP_VERSION='v2026.12.22-a';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -728,16 +728,15 @@ function fmtMo(ym){const[y,m]=ym.split('-');return['Jan','Fev','Mar','Abr','Mai'
 function toast(msg,bg,col){const t=document.getElementById('toast');t.textContent=msg;t.style.background=bg;t.style.color=col;t.classList.add('show');setTimeout(()=>t.classList.remove('show'),3500);}
 
 
-const TODAY=new Date().toISOString().slice(0,10);
+// Dia de hoje em Sao Paulo (reserva.js), o mesmo do rendimento. Era o dia UTC:
+// entre 21h e meia-noite a posicao era gravada com a data de amanha. 22/dez.
+const TODAY=JRReserva.hojeSP();
 let CARTEIRAS=[], ATIVOS=[], HIST=[], MOVS=[];
 
 // ---------- Vencimento (claude/vencimento-de-aplicacoes.md, camada 1: avisar) ----------
 // O dia e o de Sao Paulo: as 22h de 15/12 em SP ja e 16/12 em UTC, e o
 // aviso de "vencido" nao pode chegar adiantado.
-function hojeSP(){
-  try{ return new Date().toLocaleDateString('en-CA',{timeZone:'America/Sao_Paulo'}); }
-  catch(e){ return TODAY; }
-}
+function hojeSP(){ return JRReserva.hojeSP(); }
 function diasEntre(de, ate){   // datas AAAA-MM-DD, sem fuso
   const a=String(de).slice(0,10).split('-').map(Number), b=String(ate).slice(0,10).split('-').map(Number);
   return Math.round((Date.UTC(b[0],b[1]-1,b[2])-Date.UTC(a[0],a[1]-1,a[2]))/86400000);

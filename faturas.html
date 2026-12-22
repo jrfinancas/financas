@@ -2,6 +2,7 @@
 <html lang="pt-BR">
 <head>
 <script src="auth.js"></script>
+<script src="reserva.js"></script>
 <script>
 // Ao ABRIR o app numa nova sessao, comeca sempre pela tela de inicio.
 // Navegacao dentro da mesma sessao continua normal.
@@ -426,7 +427,7 @@ function addDaysStr(dateStr, n){
   const d=new Date(dateStr+'T00:00:00');d.setDate(d.getDate()+n);
   return d.toISOString().slice(0,10);
 }
-const APP_VERSION='v2026.12.15-a';
+const APP_VERSION='v2026.12.22-a';
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 function fmt(v){return parseFloat(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});}
 function fatVal(t){const a=parseFloat(t.amount||0);return t.type==='income'?-a:a;}
@@ -772,7 +773,7 @@ function openPagamento(){
   const total=window._faturaTotal||0;
   const ym=window._faturaYM||'';
   document.getElementById('pagValor').value=fmt(total);
-  document.getElementById('pagData').value=new Date().toISOString().slice(0,10);
+  document.getElementById('pagData').value=JRReserva.hojeSP(); // dia de SP (era UTC: amanha depois das 21h)
   const cartaoPag=cartoes.find(cc=>cc.id===curCartao);
   document.getElementById('pagMemo').value='Pagamento fatura '+(cartaoPag?.nome||curCartao)+(ym?', ref. '+fmtMo(ym):'');
   // Populate conta options from loaded cartoes (non-credit accounts)
