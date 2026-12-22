@@ -2,6 +2,28 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-22 (noite) — Duet: Open Finance FASE B montada no ramo `fase-b-faturas` — PARA REVISÃO (gatilho 3), nada publicado
+
+Decisão do Roberto (22/12, 18h17 SP): **cada cartão do Unique tem a sua fatura** ("Uma para cada cartão"). Então a conferência do total (seção 5) é **só informativa**, como a seção 5-bis prevê para esse caso. A sondagem conjunta (v2026.12.22-d, razão mês a mês e totais iguais entre cartões) ficou pronta e não foi publicada: a resposta dele tornou desnecessária.
+
+**No ramo `fase-b-faturas` (commit e6379eb), nada no ar:**
+- `open-finance-3-faturas.sql` (NÃO executado): 6.1 com as cinco colunas da especificação **mais `operacao`** (operationType: é o que separa PAGAMENTO_FATURA de ESTORNO, achado de 22/12); 6.2 `of_faturas` nascendo fechada na mesma execução (RLS, `jr_authenticated`, `revoke all` de anon/PUBLIC/authenticated, `select` para authenticated, escrita `service_role`). PARTE 2 confere pelo catálogo (aclexplode) e pelos privilégios de coluna.
+- `open-finance-2-funcao.ts` v2026.12.22-e: lê as contas CREDIT (transações e faturas, `/bills` com página 2+ se houver). `linhaStaging(t, item, cartao)`: no cartão grava fatura, parcela/total (só se 1 ≤ nº ≤ total > 1), data da compra (corte do texto, como `date`), 4 últimos dígitos do cartão, operação, e o valor em reais quando vem `amountInAccountCurrency`; conta bancária sai igual à de antes (sem as chaves novas). `linhaFatura`: total, mínimo, soma de encargos e de pagamentos. **Regra 5 só para conta bancária**; erro de leitura no cartão derruba a conexão (é erro, não vazio). PENDING fora, como antes. `of_leituras.transacoes` passa a somar banco + cartão; `motivo` diz quantos cartões, transações e faturas.
+- `conciliacao.html` v2026.12.22-a: o cartão entra na lista de contas; "Carregar do banco" pareia cartão do app só com cartão do banco; escolhe **a fatura** (só as fechadas, a partir da data de partida). Banco: as linhas daquele `billId`, menos PAGAMENTO_FATURA (contado na nota) e menos o crédito `PAGAMENTO` com valor igual a um pagamento da fatura (listado na nota, regra da 5-ter); linha com o final do cartão. App: à vista no ciclo (fechamento anterior +1 até este fechamento, pelas datas do banco, com a folga de dias do motor) e todas as parcelas do cartão desde a partida; sobra do app fora do ciclo não aparece (é de outra fatura).
+  - `montaCandidatos(txs, compraDe)`: só no modo cartão, parcela (`installments > 1`) é candidato próprio com a chave (compra = data da parcela 1 do `group_id`; sem ela, recuo pela parcela). Sem `compraDe`, idêntico ao de antes.
+  - `casar`: PASSE P antes do PASSE 1 — compra, nº, total e valor (tolerância de centavos). **Desvio da 3.1 para revisar:** depois da data da compra exata, uma segunda volta aceita até 3 dias de diferença na data da compra (o app pode ter o dia do e-mail), com nota "compra Nd"; o nº da parcela continua exato. Parcela (dos dois lados) fica fora dos passes 1 a 4.
+  - Fechamento: "Total da fatura no banco · Soma das linhas lidas · Diferença (informativa)", sem bloquear. Registrar fica desligado na fatura (não há saldo a registrar; a marca de conciliado vem do botão de casados).
+  - Lançamento com "(n/m)" só no texto: aviso na linha do "só no app" (5-ter).
+  - Ciclo pelas datas de fechamento do banco, não pelo `dia_fechamento` da conta (desvio da seção 4 para revisar: o banco diz em que fatura a compra caiu; o `dia_fechamento` fica para a tela de Faturas).
+- Testes (fora do repositório, em `/mnt/project-files/financas-jr/open-finance/faseB-teste/`): faseb 21, funcao 44, multi 24 (corrigido o teste que só passava no dia em que foi escrito), sonda 22, faturas, cartao 12 (critérios 1 e 2, à vista, estorno, folga de 3 dias, 8 dias não casa), tela-cartao 18 (pareamento, faturas fechadas, pagamento fora, ambíguo fora, sobras do ciclo, regra 7, Registrar desligado), motor main × ramo idêntico, multi-tela 8. `tela.test` falha no caso "sem aviso em 14/11/2027" também no main: teste dependente da data, não regressão.
+
+**Para o Claude (chat) revisar** — o ramo inteiro, com os dois desvios acima (folga de 3 dias na data da compra; ciclo pelas datas do banco) e a coluna `operacao` a mais.
+
+**Aberto — ordem para publicar, depois da revisão e do sim do Roberto**
+1. SQL Editor: PARTE 1, conferir PARTE 2 e o 401 da chave anon em `of_faturas` por XHR.
+2. Publicar a função v2026.12.22-e e disparar a leitura; conferir `of_faturas` e as linhas de cartão em `of_staging` com uma chamada real antes de publicar a tela.
+3. Fundir `conciliacao.html` no main.
+
 ## 2026-12-22 (tarde) — Duet: lançamentos de 2026 sem categoria marcados como transferência (sim do Roberto, 9h29)
 
 Camada 1 (dado em lote, 15 lançamentos, abaixo do limite de ~20). Nenhum código mudou.
