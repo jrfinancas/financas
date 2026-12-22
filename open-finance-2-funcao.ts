@@ -1,5 +1,5 @@
 // ============================================================
-// Finanças JR · Edge Function `sync-openfinance` · v2026.12.22-b
+// Finanças JR · Edge Function `sync-openfinance` · v2026.12.22-c
 //
 // Lê o extrato do banco na Pluggy (Pluggy Passport) e grava na área de
 // espera `of_staging`. Nada vai para `transactions`: quem casa e quem lança
@@ -32,7 +32,7 @@
 // Usa Deno.serve nativo: import de deno.land/std quebra o boot.
 // ============================================================
 
-export const VERSAO = 'v2026.12.22-b';
+export const VERSAO = 'v2026.12.22-c';
 export const PLUGGY = 'https://api.pluggy.ai';
 export const RENOVAR = 'renove em https://passport.pluggy.ai, na Wallet, na conexão deste banco';
 const VENCIDA = ['USER_AUTHORIZATION_EXPIRED', 'CONSENT_EXPIRED'];
@@ -501,6 +501,7 @@ export function estatFaturas(txs, bills, hojeISO) {
     formula_b: { compras_menos_creditos_sem_pag_fatura: 0, compras_menos_estornos: 0, sem_pag_fatura_mais_encargos: 0,
                  compras_menos_estornos_mais_encargos: 0, nenhuma: 0, distancia: {} },
     credito_pagamento_igual_a_uma_compra: 0,
+    janela: { faturas: 0, pela_data: {}, pela_data_mais_encargos: {}, pelo_lancamento: {}, pelo_lancamento_mais_encargos: {}, billId_razao: {} },
     encargos_por_tipo: {}, pagamentos_por_tipo: {}, pagamentos_por_modo: {},
     credito: { quantidade: 0, com_billId: 0, por_paymentType: {}, por_operationType: {}, por_feeType: {},
                valor_igual_a_um_pagamento: 0, descricao_tem_pagamento: 0, descricao_tem_estorno: 0, amount_negativo: 0 },
@@ -554,6 +555,20 @@ export function estatFaturas(txs, bills, hojeISO) {
       e.formula_b.nenhuma++;
       const x = Math.abs(Tb - (D - (C - Cpf)));
       conta1(e.formula_b.distancia, x <= 100 ? 'ate_1_real' : x * 100 <= Tb ? 'ate_1pct' : x * 20 <= Tb ? 'ate_5pct' : 'mais_5pct');
+    }
+    // 22/12-c: e se a fatura for a janela de datas (fechamento anterior, fechamento]
+    // em vez do billId? Pela data da transação e pela data de lançamento na fatura.
+    const antF = ordem[i - 1] && (dia(ordem[i - 1].billClosingDate) || dia(ordem[i - 1].dueDate));
+    if (antF) {
+      e.janela.faturas++;
+      const semPf = posted.filter(t => op(t) !== 'PAGAMENTO_FATURA');
+      const somaJ = (dt) => semPf.filter(t => { const d = dt(t); return d && d > antF && d <= fecha; })
+        .reduce((s2, t) => s2 + (t.type === 'CREDIT' ? -1 : 1) * cent(t.amount), 0);
+      const pd = somaJ(t => dia(t.date)), pl = somaJ(t => dia(t.creditCardMetadata && t.creditCardMetadata.billPostDate));
+      const dist = (x) => { x = Math.abs(x - Tb); return x <= 1 ? 'fecha' : x <= 100 ? 'ate_1_real' : x * 100 <= Tb ? 'ate_1pct' : x * 20 <= Tb ? 'ate_5pct' : 'mais_5pct'; };
+      conta1(e.janela.pela_data, dist(pd)); conta1(e.janela.pela_data_mais_encargos, dist(pd + F));
+      conta1(e.janela.pelo_lancamento, dist(pl)); conta1(e.janela.pelo_lancamento_mais_encargos, dist(pl + F));
+      conta1(e.janela.billId_razao, Tb ? String(Math.round(10 * (D - (C - Cpf)) / Tb) / 10) : 'total_zero');
     }
     for (const c of minhas.filter(t => t.type === 'CREDIT' && op(t) === 'PAGAMENTO'))
       if (minhas.some(d => d.type !== 'CREDIT' && cent(d.amount) === cent(c.amount))) e.credito_pagamento_igual_a_uma_compra++;
