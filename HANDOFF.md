@@ -2,6 +2,20 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-22 (manhã, 2) — Duet: segunda sondagem das faturas PUBLICADA e rodada (sim do Roberto, 7h46)
+
+**Publicado:** `sync-openfinance` v2026.12.22-c no ar (painel, SHA conferido; Verify JWT continua desligado). Só o modo de sondagem mudou desde a v2026.12.18-f; a leitura diária é a mesma. Commits a09eefa, 560c1b9, f1e5e71. Testes: funcao 44 ok, sonda 22 ok, faturas 13 ok.
+
+**Resultado (só contagens; relatório completo para o Claude do chat em `sondagem-faturas-22-dez.md`, pasta do Open Finance do canal):**
+- Pagamento × estorno: resolvido. Crédito no cartão vem com `operationType` PAGAMENTO_FATURA (o pagamento da fatura), ESTORNO, ou PAGAMENTO (ambíguo, poucos). Crédito com `amount` negativo; débito positivo.
+- **O total da fatura não fecha com a soma das transações dela**: 22 de 24 faturas fechadas fora por mais de 5%, por `billId` e também por janela de datas entre fechamentos. O total quase sempre é maior.
+
+**Para o Claude (chat) revisar**
+- A seção 5 da especificação da fase B (conferência que recusa quando a soma não bate) recusaria quase todas as faturas. Não implementei. Decidir: seguir com o total só informativo, ou outra sondagem para achar a regra do total.
+
+**Aberto**
+- Fase B parada nessa decisão. Tabela de faturas (6.2) continua gatilho 3.
+
 ## 2026-12-22 — Duet: Open Finance, fase B começou — segunda sondagem (faturas) pronta, NÃO publicada
 
 **Portão:** cumprido. Leituras agendadas de 19, 20 e 21/12 verdes nas três conexões (workflow `openfinance.yml` com sucesso nos três dias; o agendamento das 11h30 UTC tem rodado com horas de atraso, entre 16h e 20h UTC).
