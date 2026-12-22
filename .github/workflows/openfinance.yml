@@ -15,11 +15,11 @@ on:
   workflow_dispatch:
     inputs:
       sonda:
-        description: "Só sondagem da forma dos dados (cartoes ou investimentos); vazio = leitura normal"
+        description: "Só sondagem da forma dos dados (cartoes, faturas ou investimentos); vazio = leitura normal"
         required: false
         default: ""
         type: choice
-        options: ["", "cartoes", "investimentos"]
+        options: ["", "cartoes", "faturas", "investimentos"]
 jobs:
   ler:
     runs-on: ubuntu-latest
@@ -33,6 +33,6 @@ jobs:
           URL=https://tggtktjblunlbsjbhlls.supabase.co/functions/v1/sync-openfinance
           case "$SONDA" in
             "") curl -fsS -X POST -H "x-jr-token: $OF_SYNC_TOKEN" "$URL" ;;
-            cartoes|investimentos) curl -fsS -X POST -H "x-jr-token: $OF_SYNC_TOKEN" -H "Content-Type: application/json" --data "{\"sonda\":\"$SONDA\"}" "$URL" ;;
+            cartoes|faturas|investimentos) curl -fsS -X POST -H "x-jr-token: $OF_SYNC_TOKEN" -H "Content-Type: application/json" --data "{\"sonda\":\"$SONDA\"}" "$URL" ;;
             *) echo "sondagem desconhecida"; exit 1 ;;
           esac

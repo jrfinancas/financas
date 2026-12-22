@@ -1,5 +1,5 @@
 // ============================================================
-// Finanças JR · Edge Function `sync-openfinance` · v2026.12.18-f
+// Finanças JR · Edge Function `sync-openfinance` · v2026.12.22-a
 //
 // Lê o extrato do banco na Pluggy (Pluggy Passport) e grava na área de
 // espera `of_staging`. Nada vai para `transactions`: quem casa e quem lança
@@ -32,7 +32,7 @@
 // Usa Deno.serve nativo: import de deno.land/std quebra o boot.
 // ============================================================
 
-export const VERSAO = 'v2026.12.18-f';
+export const VERSAO = 'v2026.12.22-a';
 export const PLUGGY = 'https://api.pluggy.ai';
 export const RENOVAR = 'renove em https://passport.pluggy.ai, na Wallet, na conexão deste banco';
 const VENCIDA = ['USER_AUTHORIZATION_EXPIRED', 'CONSENT_EXPIRED'];
@@ -486,8 +486,81 @@ export function estatCartao(txs) {
   return e;
 }
 
+// Segunda sondagem da fase B (22/12): a especificação conta com que a soma
+// das compras de cada fatura feche com o total dela, e pede que o pagamento
+// da fatura fique fora sem dizer como separá-lo de um estorno. Aqui só se
+// CONTA: quantas faturas fecham por cada fórmula, e como se apresentam as
+// transações de crédito. Nenhum valor, descrição ou identificador sai.
+const cent = (v) => Math.round(Math.abs(Number(v) || 0) * 100);
+export function estatFaturas(txs, bills, hojeISO) {
+  const e = { faturas: bills.length, fechadas: 0, total_zero: 0, total_negativo: 0,
+    formula: { compras_menos_creditos: 0, mais_encargos: 0, so_compras: 0, compras_menos_creditos_menos_encargos: 0,
+               mais_encargos_menos_pagamentos: 0, nenhuma: 0 },
+    diferenca_igual_um_encargo: 0, diferenca_igual_pagamentos_da_anterior: 0, diferenca_igual_total_da_anterior: 0,
+    diferenca_sinal: {}, faturas_sem_transacao: 0,
+    encargos_por_tipo: {}, pagamentos_por_tipo: {}, pagamentos_por_modo: {},
+    credito: { quantidade: 0, com_billId: 0, por_paymentType: {}, por_operationType: {}, por_feeType: {},
+               valor_igual_a_um_pagamento: 0, descricao_tem_pagamento: 0, descricao_tem_estorno: 0, amount_negativo: 0 },
+    debito: { quantidade: 0, por_feeType: {}, por_operationType: {}, amount_negativo: 0 } };
+  const posted = txs.filter(t => t && t.status !== 'PENDING');
+  const pagamentosCent = new Set(bills.flatMap(b => (b.payments || []).map(p => cent(p.amount))));
+  for (const t of posted) {
+    const m = t.creditCardMetadata || {};
+    const lado = t.type === 'CREDIT' ? e.credito : e.debito;
+    lado.quantidade++;
+    if (Number(t.amount) < 0) lado.amount_negativo++;
+    conta1(lado.por_operationType, String(t.operationType));
+    conta1(lado.por_feeType, String(m.feeType));
+    if (t.type === 'CREDIT') {
+      if (m.billId) e.credito.com_billId++;
+      conta1(e.credito.por_paymentType, String(m.paymentType));
+      if (pagamentosCent.has(cent(t.amount))) e.credito.valor_igual_a_um_pagamento++;
+      const d = String(t.description || '').toLowerCase();
+      if (/pagamento|pgto|pag fat/.test(d)) e.credito.descricao_tem_pagamento++;
+      if (/estorno|cancel|devol|reembols/.test(d)) e.credito.descricao_tem_estorno++;
+    }
+  }
+  const ordem = [...bills].sort((a, b) => String(a.billClosingDate || a.dueDate).localeCompare(String(b.billClosingDate || b.dueDate)));
+  ordem.forEach((b, i) => {
+    for (const f of b.financeCharges || []) conta1(e.encargos_por_tipo, String(f.type));
+    for (const p of b.payments || []) { conta1(e.pagamentos_por_tipo, String(p.valueType)); conta1(e.pagamentos_por_modo, String(p.paymentMode)); }
+    if (Number(b.totalAmount) === 0) e.total_zero++;
+    if (Number(b.totalAmount) < 0) e.total_negativo++;
+    const fecha = dia(b.billClosingDate) || dia(b.dueDate);
+    if (!fecha || fecha >= hojeISO) return;
+    e.fechadas++;
+    const minhas = posted.filter(t => t.creditCardMetadata && t.creditCardMetadata.billId === b.id);
+    if (!minhas.length) { e.faturas_sem_transacao++; return; }
+    const D = minhas.filter(t => t.type !== 'CREDIT').reduce((s, t) => s + cent(t.amount), 0);
+    const C = minhas.filter(t => t.type === 'CREDIT').reduce((s, t) => s + cent(t.amount), 0);
+    const F = (b.financeCharges || []).reduce((s, f) => s + cent(f.amount), 0);
+    const P = (b.payments || []).reduce((s, p) => s + cent(p.amount), 0);
+    const T = cent(b.totalAmount);
+    const perto = (x) => Math.abs(x - T) <= 1;
+    let alguma = false;
+    if (perto(D - C)) { e.formula.compras_menos_creditos++; alguma = true; }
+    if (perto(D - C + F)) { e.formula.mais_encargos++; alguma = true; }
+    if (perto(D)) { e.formula.so_compras++; alguma = true; }
+    if (perto(D - C - F)) { e.formula.compras_menos_creditos_menos_encargos++; alguma = true; }
+    if (perto(D - C + F - P)) { e.formula.mais_encargos_menos_pagamentos++; alguma = true; }
+    if (!alguma) {
+      e.formula.nenhuma++;
+      const dif = T - (D - C);
+      conta1(e.diferenca_sinal, dif > 0 ? 'total_maior' : 'total_menor');
+      if ((b.financeCharges || []).some(f => Math.abs(cent(f.amount) - Math.abs(dif)) <= 1)) e.diferenca_igual_um_encargo++;
+      const ant = ordem[i - 1];
+      if (ant) {
+        const Pa = (ant.payments || []).reduce((s, p) => s + cent(p.amount), 0);
+        if (Math.abs(Pa - Math.abs(dif)) <= 1) e.diferenca_igual_pagamentos_da_anterior++;
+        if (Math.abs(cent(ant.totalAmount) - Math.abs(dif)) <= 1) e.diferenca_igual_total_da_anterior++;
+      }
+    }
+  });
+  return e;
+}
+
 async function sonda(tipo, env, chamaPluggy) {
-  if (tipo !== 'cartoes' && tipo !== 'investimentos') return resposta(400, { ok: false, motivo: 'sondagem desconhecida' });
+  if (tipo !== 'cartoes' && tipo !== 'investimentos' && tipo !== 'faturas') return resposta(400, { ok: false, motivo: 'sondagem desconhecida' });
   const ITENS = listaItens(env);
   const out = { versao: VERSAO, tipo, conexoes: [] };
   try {
@@ -502,7 +575,19 @@ async function sonda(tipo, env, chamaPluggy) {
         const contas = ((await chamaPluggy('/accounts?itemId=' + encodeURIComponent(ITENS[i]), apiKey)) || {}).results || [];
         cx.contas_por_tipo = {};
         for (const a of contas) conta1(cx.contas_por_tipo, a.type + '/' + a.subtype);
-        if (tipo === 'cartoes') {
+        if (tipo === 'faturas') {
+          let n = 0;
+          for (const a of contas.filter(a => a.type === 'CREDIT')) {
+            n++;
+            const c = { cartao: n };
+            try {
+              const txs = await lerTransacoes(apiKey, a.id, desde, chamaPluggy);
+              const b = await chamaPluggy('/bills?accountId=' + encodeURIComponent(a.id), apiKey);
+              c.estat = estatFaturas(txs, (b && b.results) || [], new Date().toISOString().slice(0, 10));
+            } catch (e) { c.erro = String(e && e.message || e).slice(0, 120); }
+            console.log('SONDA conexao ' + (i + 1) + ' ' + JSON.stringify(c));
+          }
+        } else if (tipo === 'cartoes') {
           cx.cartoes = [];
           const vistos = [];   // por cartão: ids e "data|valor|descrição" (só para contar sobreposição)
           for (const a of contas.filter(a => a.type === 'CREDIT')) {
