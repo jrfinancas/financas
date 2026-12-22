@@ -2,6 +2,23 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-22 (tarde) — Duet: lançamentos de 2026 sem categoria marcados como transferência (sim do Roberto, 9h29)
+
+Camada 1 (dado em lote, 15 lançamentos, abaixo do limite de ~20). Nenhum código mudou.
+
+**Feito**
+- Levantados todos os lançamentos de 2026 com categoria vazia: 15 (9 despesas de mai e dez/2026, 6 receitas de jun a out/2026). Os mesmos 7 + 2 + 6 que ficaram fora do lote de 20/dez.
+- Os 15 passaram para `transferencia` (só a categoria; valor, conta, data e tipo iguais). Palavras dele: "Pode marcar como transferência. Não devem ser consideradas receitas ou despesas."
+- 13 deles têm a outra perna (mesmo valor, outra conta dele, tipo oposto, até 6 dias) já em `transferencia`: Carteira e Santander CC. Sem par: uma entrada vinda da Daycoval (conta já encerrada no app) e um resgate de LCA da Daycoval (o resgate da LCA BNDES de 15/dez já estava em `transferencia`).
+- Desfazer e a lista de ids: notas da tarefa no canal (fora do repositório). Hoje: zero lançamentos de 2026 sem categoria.
+
+**Efeito (conferido no banco pelo mesmo filtro do Dashboard)**
+- Despesas e receitas de 2026 no Dashboard caem; maio e dezembro mudam, jun a nov não. Reserva em meses não muda (usa jun a nov).
+- Painel de IR: as 6 receitas já estavam em "Entradas que não são rendimento"; continuam lá, agora como transferência. Rendimentos declaráveis não mudam.
+
+**Para o Claude (chat) revisar**
+- O ganho do resgate da LCA da Daycoval (isento) fica só no texto do lançamento; não aparece em nenhum quadro. Entra no quadro de Rendimentos Isentos que está na fila.
+
 ## 2026-12-22 (manhã, 2) — Duet: segunda sondagem das faturas PUBLICADA e rodada (sim do Roberto, 7h46)
 
 **Publicado:** `sync-openfinance` v2026.12.22-c no ar (painel, SHA conferido; Verify JWT continua desligado). Só o modo de sondagem mudou desde a v2026.12.18-f; a leitura diária é a mesma. Commits a09eefa, 560c1b9, f1e5e71. Testes: funcao 44 ok, sonda 22 ok, faturas 13 ok.
