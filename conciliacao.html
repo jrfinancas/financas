@@ -3,6 +3,7 @@
 <head>
 <script src="auth.js"></script>
 <script src="regras.js"></script>
+<script src="reserva.js"></script>
 <script>
 // Ao ABRIR o app numa nova sessao, comeca sempre pela tela de inicio.
 (function(){
@@ -226,7 +227,7 @@ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6
 const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json','Prefer':'return=representation'};
-const APP_VERSION='v2026.12.18-c';
+const APP_VERSION='v2026.12.23-a';
 
 // mesmo sbGet paginado das outras telas (teto de 1000 linhas da API)
 async function sbGet(t, q='') {
@@ -276,7 +277,7 @@ function fmtD(d){ if(!d) return ''; const p=String(d).slice(0,10).split('-'); re
 // obvio. No registro da conciliacao nao e: "extrato ate 24/10" lido em
 // marco nao diz de que ano, e e justamente a data de partida do proximo.
 function fmtDA(d){ if(!d) return ''; const p=String(d).slice(0,10).split('-'); return p[2]+'/'+p[1]+'/'+p[0]; }
-function hoje(){ return new Date().toISOString().slice(0,10); }
+function hoje(){ return JRReserva.hojeSP(); }  // dia de Sao Paulo (reserva.js)
 
 // ============================================================
 // LEITURA DO CSV
@@ -512,6 +513,15 @@ function achaPeriodo(linhas, hi){
 // ============================================================
 
 function dias(a, b){ return Math.abs((new Date(a+'T00:00:00') - new Date(b+'T00:00:00')) / 86400000); }
+// Recuo para a data da compra quando a parcela 1 nao esta no app (veio antes
+// da data de partida): a parcela i cai na compra + (i-1) meses. So erra quando
+// o Lancamentos prendeu a parcela no fim do mes (compra num dia 29 a 31).
+function compraPelaParcela(data, num){
+  const [y, m, d] = String(data).slice(0,10).split('-').map(Number);
+  const t = new Date(Date.UTC(y, m - 1 - (num - 1), 1));
+  const ult = new Date(Date.UTC(t.getUTCFullYear(), t.getUTCMonth() + 1, 0)).getUTCDate();
+  return t.getUTCFullYear() + '-' + String(t.getUTCMonth() + 1).padStart(2, '0') + '-' + String(Math.min(d, ult)).padStart(2, '0');
+}
 
 // Monta os candidatos do lado do app. O que o banco mostra como UMA
 // linha vira UM candidato, com a soma liquida.
@@ -524,9 +534,15 @@ function dias(a, b){ return Math.abs((new Date(a+'T00:00:00') - new Date(b+'T00:
 //     por group_id deixava o salario solto e o TED nunca casava.
 //     Conferido em set/26: [bruto menos descontos]
 //     = [valor], exatamente o TED do extrato de 30/09.
-function montaCandidatos(txs){
+// Cartao (fase B, 22/12): o Lancamentos grava o MESMO group_id em todas as
+// parcelas de uma compra. Na conta corrente isso nunca acontece, mas no cartao
+// juntar o grupo virava UM candidato com a soma das N parcelas. Com compraDe
+// (so no modo cartao), parcela (installments > 1) e candidato proprio e leva
+// a chave da secao 3.1: data da compra, numero e total de parcelas.
+function montaCandidatos(txs, compraDe){
   const soltos = [], grupos = {};
   function chaveGrupo(t){
+    if (compraDe && (t.installments || 1) > 1) return null;
     if (t.group_id) return 'g' + t.group_id;
     if (t.is_payslip && t.payslip_month) return 'h' + t.payslip_month + '|' + (t.account || '');
     return null;
@@ -540,11 +556,21 @@ function montaCandidatos(txs){
       if (t.date < g.data) g.data = t.date;
       if (!g.desc) g.desc = (t.payee_display || t.payee || '');
       if (!t.reconciled) g.conciliado = false;
-    } else soltos.push({ ids:[t.id], data:t.date, valor:v,
-                         desc:(t.payee_display || t.payee || ''), n:1,
-                         conciliado: !!t.reconciled });
+    } else {
+      const c = { ids:[t.id], data:t.date, valor:v,
+                  desc:(t.payee_display || t.payee || ''), n:1,
+                  conciliado: !!t.reconciled };
+      if (compraDe && (t.installments || 1) > 1 && t.installment_num) {
+        c.parc = { compra: compraDe[t.group_id] || compraPelaParcela(t.date, t.installment_num),
+                   num: +t.installment_num, total: +t.installments };
+      }
+      soltos.push(c);
+    }
   });
   const todos = soltos.concat(Object.values(grupos));
+  // cartao: lancamento com "(n/m)" so no texto nao casa pela parcela do banco;
+  // a tela avisa, para a sobra nao parecer falta (revisao de 22/12, 5-ter)
+  if (compraDe) todos.forEach(c => { if (!c.parc && /\(\d+\/\d+\)/.test(c.desc)) c._parcTexto = true; });
   // o lancamentos.html grava group_id em TODO lancamento, inclusive nos de
   // uma linha — entao sem o n>1 quase tudo saia como "(1 linhas)"
   todos.forEach(c => { if (c.grupo && c.n > 1) c.desc = c.desc + ' (' + c.n + ' linhas)'; });
@@ -615,10 +641,31 @@ function casar(banco, cand, TOL, JAN, MAO){
       (dv >= 0.005 ? ' · difere R$ ' + fmt(dv) : ''));
   });
 
+  // PASSE P — parcela de cartao (fase B, secao 3.1). Parcela NAO casa por
+  // data: o app data a parcela pela compra e o banco pela entrada na fatura,
+  // e a antecipacao traz a cobranca meses antes. A chave e a data da compra,
+  // o numero e o total de parcelas, e o valor na tolerancia. Primeiro a data
+  // da compra exata; depois ate 3 dias de diferenca nela (o dia que o app tem
+  // pode ser o do e-mail, um dia depois) — o numero da parcela continua
+  // exato, entao a 3/10 nunca casa com a 4/10.
+  // Parcela, dos dois lados, fica fora dos passes por data (1 a 4).
+  [0, 3].forEach(folga => {
+    banco.forEach(bl => {
+      if (bl._ok || !bl.parc || !bl.parc.compra) return;
+      const c = livres().find(c => c.parc && c.parc.compra && c.parc.num === bl.parc.num && c.parc.total === bl.parc.total &&
+        dias(c.parc.compra, bl.parc.compra) <= folga &&
+        Math.abs(c.valor - bl.valor) <= tolDe(Math.max(Math.abs(bl.valor), Math.abs(c.valor))));
+      if (c) fecha([bl], [c], 'parcela ' + bl.parc.num + '/' + bl.parc.total +
+        (folga && c.parc.compra !== bl.parc.compra ? ' · compra ' + dias(c.parc.compra, bl.parc.compra) + 'd' : '') +
+        (Math.abs(c.valor - bl.valor) >= 0.005 ? ' · difere R$ ' + fmt(Math.abs(c.valor - bl.valor)) : ''));
+    });
+  });
+  const livresAv = () => livres().filter(c => !c.parc);
+
   // PASSE 1 — data e valor batendo na mosca
   banco.forEach(bl => {
-    if (bl._ok) return;
-    const c = livres().find(c => c.data === bl.data && Math.abs(c.valor - bl.valor) < 0.005);
+    if (bl._ok || bl.parc) return;
+    const c = livresAv().find(c => c.data === bl.data && Math.abs(c.valor - bl.valor) < 0.005);
     if (c) fecha([bl], [c], 'exato');
   });
 
@@ -633,9 +680,9 @@ function casar(banco, cand, TOL, JAN, MAO){
   // nessa ordem.
   const arestas = [];
   banco.forEach((bl, bi) => {
-    if (bl._ok) return;
+    if (bl._ok || bl.parc) return;
     cand.forEach((c, ci) => {
-      if (usados.has(ci)) return;
+      if (usados.has(ci) || c.parc) return;
       const dv = Math.abs(c.valor - bl.valor), dd = dias(c.data, bl.data);
       const tol = tolDe(Math.max(Math.abs(bl.valor), Math.abs(c.valor)));
       if (dv <= tol && dd <= JAN) arestas.push({ bi, ci, dv, dd });
@@ -681,8 +728,8 @@ function casar(banco, cand, TOL, JAN, MAO){
     return melhor && melhor.itens;
   }
   banco.forEach(bl => {
-    if (bl._ok) return;
-    const pool = livres()
+    if (bl._ok || bl.parc) return;
+    const pool = livresAv()
       .filter(c => dias(c.data, bl.data) <= JAN && Math.sign(c.valor) === Math.sign(bl.valor))
       .sort((a, b) => dias(a.data, bl.data) - dias(b.data, bl.data));
     if (pool.length < 2) return;
@@ -695,9 +742,9 @@ function casar(banco, cand, TOL, JAN, MAO){
   // imposto) e no app ha um unico lancamento de -1,54. O passe 3 so
   // somava do lado do app, entao esse caso ficava nos dois quadros.
   cand.forEach((c, ci) => {
-    if (usados.has(ci)) return;
+    if (usados.has(ci) || c.parc) return;
     const pool = banco
-      .filter(b => !b._ok && dias(b.data, c.data) <= JAN && Math.sign(b.valor) === Math.sign(c.valor))
+      .filter(b => !b._ok && !b.parc && dias(b.data, c.data) <= JAN && Math.sign(b.valor) === Math.sign(c.valor))
       .sort((a, b) => dias(a.data, c.data) - dias(b.data, c.data));
     if (pool.length < 2) return;
     const achado = somaQueFecha(pool, c.valor, 4);
@@ -736,6 +783,7 @@ let CONTAS = [], CATS = [], PAYEES = [], EXTRATO = [], TXS = [], RES = null, CON
 let PERIODO = null;   // o periodo que o banco diz ter entregado, do preambulo do CSV
 let SALDO_APP = NaN;  // saldo do app na data final do extrato, somando TODO o historico
 let NMOV = 0;         // quantos lancamentos entraram nesse saldo
+let FAT = null;       // fase B: a fatura do cartao em conciliacao (null = extrato de conta)
 
 // O saldo do app na data final do extrato. Tem de somar tudo desde a
 // data-base da conta, nao so a janela do extrato — mesma regra do
@@ -767,7 +815,8 @@ async function carregar(){
   try{
     CONTAS = await sbGet('contas','order=ordem.asc');
     const sel = document.getElementById('cConta');
-    const uteis = CONTAS.filter(c => c.tipo !== 'cartao');
+    // fase B (22/12): o cartao entra, para conciliar pela fatura do banco
+    const uteis = CONTAS.filter(c => c.tipo !== 'cartao' || c.ativo !== false);
     sel.innerHTML = uteis.map(c => `<option value="${esc(c.id)}">${esc(c.nome)}</option>`).join('');
     const cc = uteis.find(c => c.tipo === 'corrente');
     if (cc) sel.value = cc.id;
@@ -924,6 +973,7 @@ function lerArquivo(f){
 }
 
 async function rodar(de, ate){
+  FAT = null;
   try{
     CONTA = CONTAS.find(c => c.id === document.getElementById('cConta').value);
     TXS = await sbGet('transactions', `account=eq.${encodeURIComponent(CONTA.id)}&date=gte.${de}&date=lte.${ate}&order=date.asc`);
@@ -959,13 +1009,30 @@ function desenhar(de, ate){
   const calc = SALDO_APP;
   const dif = (isNaN(extratoFim) || isNaN(calc)) ? NaN : (calc - extratoFim);
 
+  if (FAT) {
+    const tot = FAT.f.total == null ? NaN : parseFloat(FAT.f.total);
+    const dz = isNaN(tot) ? NaN : tot - FAT.somaLida;
+    document.getElementById('fechamento').innerHTML =
+      `<div class="fbox"><div class="flab">Total da fatura no banco</div><div class="fval">${isNaN(tot)?'—':'R$ '+fmt(tot)}</div></div>
+       <div class="fbox"><div class="flab">Soma das linhas lidas</div><div class="fval">R$ ${fmt(FAT.somaLida)}</div></div>
+       <div class="fbox"><div class="flab">Diferença (informativa)</div><div class="fval">${isNaN(dz)?'—':'R$ '+fmt(dz)}</div></div>`;
+    document.getElementById('fechNota').innerHTML =
+      esc(ofRotuloFatura(FAT.f)) + '. O total que o banco informa é só informação: na conferência de 22/12 ele quase nunca ' +
+      'foi a soma das compras que o próprio banco envia, então a diferença não impede a conciliação.' +
+      (FAT.pagFat ? '<br>' + FAT.pagFat + (FAT.pagFat === 1 ? ' pagamento' : ' pagamentos') + ' da fatura ficaram de fora: ' +
+        'o pagamento é lançamento da conta corrente.' : '') +
+      (FAT.ambiguos.length ? '<br><span style="color:var(--yellow)">Deixei de fora ' + FAT.ambiguos.length +
+        (FAT.ambiguos.length === 1 ? ' crédito que parece' : ' créditos que parecem') + ' pagamento (mesmo valor de um pagamento da fatura): ' +
+        FAT.ambiguos.map(x => fmtD(x.data) + ' ' + esc(x.desc || '—') + ' ' + fmt(x.valor)).join('; ') + '.</span>' : '') +
+      (FAT.antes ? '<br>' + FAT.antes + ' linha(s) desta fatura são de antes da data de partida do cartão no app e ficaram de fora.' : '');
+  } else
   document.getElementById('fechamento').innerHTML =
     `<div class="fbox"><div class="flab">O app calcula</div><div class="fval">${isNaN(calc)?'—':'R$ '+fmt(calc)}</div></div>
      <div class="fbox"><div class="flab">O extrato diz</div><div class="fval">${isNaN(extratoFim)?'—':'R$ '+fmt(extratoFim)}</div></div>
      <div class="fbox ${isNaN(dif)?'':(Math.abs(dif)<0.005?'ok':'bad')}"><div class="flab">Diferença</div><div class="fval">${isNaN(dif)?'—':'R$ '+fmt(dif)}</div></div>`;
 
   const parcial = db < de;
-  document.getElementById('fechNota').innerHTML =
+  if (!FAT) document.getElementById('fechNota').innerHTML =
     `Saldo de partida de <b>R$ ${fmt(base)}</b> em ${fmtD(db)}, mais <b>todos</b> os ${NMOV} lançamentos do app até ${fmtDA(ate)} ` +
     `— não só os ${TXS.length} desta janela.` +
     (parcial ? ` <span style="color:var(--yellow)">Como o extrato só cobre de ${fmtDA(de)} em diante, uma diferença pode ter nascido antes disso e não aparecer nas listas abaixo.</span>` : '');
@@ -998,8 +1065,10 @@ function desenhar(de, ate){
   const linB = (x,i) => `<div class="lin"><span class="lin-d">${fmtD(x.data)}</span><span class="lin-t">${esc(x.desc||'—')}</span><span class="lin-v ${x.valor<0?'neg':'pos'}">${fmt(x.valor)}</span><button class="ico" onclick="abrirLancar(${i})">Lançar</button></div>` + dica(x);
   const linA = (x,i) => `<div class="lin"><span class="lin-d">${fmtD(x.data)}</span><span class="lin-t">${esc(x.desc||'—')}</span>` +
       (x.conciliado ? '<span class="badge b-info">já conciliado</span>' : '') +
+      (x.parc ? '<span class="badge b-info">parcela ' + x.parc.num + '/' + x.parc.total + '</span>' : '') +
       `<span class="lin-v ${x.valor<0?'neg':'pos'}">${fmt(x.valor)}</span>` +
-      `<button class="ico" onclick="abrirCasar(${i})" title="Casar à mão com uma linha do extrato">Casar…</button></div>` + dica(x);
+      `<button class="ico" onclick="abrirCasar(${i})" title="Casar à mão com uma linha do extrato">Casar…</button></div>` +
+      (x._parcTexto ? '<div class="sub2" style="color:var(--yellow)">A parcela está só no texto deste lançamento (sem número e total de parcelas no app); por isso não casa pela parcela do banco.</div>' : '') + dica(x);
   const linP = (p,i) => {
     const b0 = p.bancos[0];
     const total = p.bancos.reduce((s,x)=>s+x.valor,0);
@@ -1033,7 +1102,12 @@ function desenhar(de, ate){
 
   // ---- o que vai ser registrado ----
   const rn = document.getElementById('regNota');
-  if (rn){
+  if (rn && FAT){
+    rn.innerHTML = 'Na fatura do cartão não há saldo para registrar: o que fica gravado é a marca de conciliado em cada lançamento ' +
+      '(botão acima). O quadro do topo continua valendo para os extratos de conta.';
+    document.getElementById('btnRegistrar').textContent = 'Registrar (só para extrato de conta)';
+    document.getElementById('btnRegistrar').disabled = true;
+  } else if (rn){
     const limpo = !SB_.length && !SA.length;
     rn.innerHTML =
       'Vai gravar: <b>' + esc(CONTA.nome || CONTA.id) + '</b>, extrato de <b>' + fmtDA(de) +
@@ -1060,6 +1134,7 @@ function reRodar(){
   const tv = parseFloat(String(t).replace(',','.')), jv = parseInt(j, 10);
   if (!isNaN(tv)) TOL = Math.max(0, tv);
   if (!isNaN(jv)) JAN = Math.max(0, jv);
+  if (FAT) { ofRodaFatura(); return; }
   const { de, ate } = janela();
   rodar(de, ate);
 }
@@ -1238,6 +1313,7 @@ async function desfazerMao(i){
     }
   }
   toast('✓ casamento desfeito');
+  if (FAT) { await ofRodaFatura(); return; }
   const { de, ate } = janela();
   await rodar(de, ate);
 }
@@ -1331,7 +1407,7 @@ async function casarSel(){
   const { de, ate } = janela();
   // mexer no valor muda o saldo do app: recalcula antes de redesenhar,
   // senao o quadro do fechamento mostra o numero de antes da correcao
-  if (ajuste !== null) { try { SALDO_APP = await calcSaldoApp(ate); } catch(e){} }
+  if (ajuste !== null && !FAT) { try { SALDO_APP = await calcSaldoApp(ate); } catch(e){} }
   desenhar(de, ate);
 }
 
@@ -1567,6 +1643,7 @@ async function lancarConfirma(){
     }
     toast(cat === 'transferencia' ? '✓ Lançado nas duas contas' : '✓ Lançado');
     fecharLancar();
+    if (FAT) { await ofRodaFatura(); return; }
     const { de, ate } = janela();
     await rodar(de, ate);
   }catch(e){ toast('✕ '+e.message,'var(--red)','white'); }
@@ -1602,7 +1679,10 @@ function ofMaisMeses(iso, n){
   x.setUTCDate(Math.min(d, ult));
   return x.toISOString().slice(0,10);
 }
-function ofHoje(){ return new Date().toISOString().slice(0,10); }
+// Dia de hoje em Sao Paulo, o mesmo das outras telas (reserva.js). Na fase B
+// decide quais faturas ja fecharam: com o dia UTC, entre 21h e meia-noite
+// uma fatura que fecha hoje em SP ja apareceria como fechada.
+function ofHoje(){ return JRReserva.hojeSP(); }
 // Dia de Sao Paulo (a leitura roda as 8h30 daqui; UTC vira o dia as 21h)
 function ofDiaSP(ts){
   if (!ts) return null;
@@ -1620,7 +1700,7 @@ function ofIdade(leit){
 }
 function ofErro(t){ return '<span style="color:var(--red)">' + t + '</span>'; }
 function ofAviso(t){ return '<span style="color:var(--yellow)">' + t + '</span>'; }
-const OF_SUBTIPO = { CHECKING_ACCOUNT: 'Conta corrente', SAVINGS_ACCOUNT: 'Poupança' };
+const OF_SUBTIPO = { CHECKING_ACCOUNT: 'Conta corrente', SAVINGS_ACCOUNT: 'Poupança', CREDIT_CARD: 'Cartão de crédito' };
 // Nome curto da instituicao, a partir do nome que o banco da a conta.
 function ofBanco(c){
   const n = (c && c.nome) || '';
@@ -1731,6 +1811,9 @@ async function ofTroca(){
 async function carregarDoBanco(){
   const info = document.getElementById('ofInfo');
   info.textContent = 'Lendo o extrato do banco…';
+  // o resultado de uma fatura de cartao nao vale para a proxima conta
+  if (FAT) document.getElementById('resultado').style.display = 'none';
+  FAT = null; OF_CART = null;
   try{
     CONTA = CONTAS.find(c => c.id === document.getElementById('cConta').value);
     if (!CONTA) { info.innerHTML = ofErro('Escolha a conta primeiro.'); return; }
@@ -1740,8 +1823,9 @@ async function carregarDoBanco(){
     const oc = contas.find(c => c.conta_app === CONTA.id);
     if (!oc) {
       // primeira vez: dizer qual conta do banco e esta conta do app
-      // so contas bancarias: cartao fica para a fase do cartao (fatura nao e extrato)
-      const livres = contas.filter(c => c.tipo === 'BANK' && !c.conta_app);
+      // conta do app com conta do banco; cartao do app com cartao do banco (fase B)
+      const tipoOF = CONTA.tipo === 'cartao' ? 'CREDIT' : 'BANK';
+      const livres = contas.filter(c => c.tipo === tipoOF && !c.conta_app);
       info.innerHTML = livres.length
         ? 'Qual conta do banco é a <b>' + esc(CONTA.nome || CONTA.id) + '</b>? ' +
           '<select class="fs" id="ofSel" style="width:auto;display:inline-block">' +
@@ -1776,6 +1860,7 @@ async function carregarDoBanco(){
         '. Não trato isso como período sem movimento; use o CSV.') + venc;
       return;
     }
+    if (CONTA.tipo === 'cartao') { await ofCartao(oc, leit, venc, avisoIdade); return; }
     // O extrato vai ate o dia da ultima atualizacao do banco: e o momento a
     // que o saldo da conta se refere.
     const ate = ofDia(leit.item_atualizado_em) || ofDia(leit.em);
@@ -1836,6 +1921,122 @@ async function carregarDoBanco(){
     document.getElementById('arqInfo').textContent = 'Lendo os lançamentos do app…';
     await rodar(de, ate);
   }catch(e){ info.innerHTML = ofErro('Não consegui ler o extrato do banco: ' + esc(e.message)); }
+}
+
+
+// ============================================================
+// FASE B — FATURA DE CARTAO (claude/open-finance-fase-b-faturas.md, 19/12;
+// revisao de 22/12). A janela e a fatura do banco, nao um periodo livre: as
+// linhas do banco sao as da fatura (billId); do lado do app, o ciclo entre o
+// fechamento anterior e o desta fatura, pelas datas que o banco informa. O
+// total da fatura e SO INFORMATIVO: a sondagem de 22/12 mostrou que ele quase
+// nunca e a soma das transacoes enviadas, e o Roberto confirmou que cada
+// cartao tem a sua fatura. Pagamento da fatura (PAGAMENTO_FATURA) fica de
+// fora: e lancamento da conta corrente.
+// ============================================================
+let OF_CART = null;   // { oc, fats (todas, mais recente primeiro), fechadas, leit, venc, aviso }
+function ofMaisDias(iso, n){
+  const d = new Date(iso + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+function ofRotuloFatura(f){
+  return 'Fatura que fechou em ' + fmtDA(f.fechamento) + (f.vencimento ? ' (vence em ' + fmtD(f.vencimento) + ')' : '');
+}
+async function ofCartao(oc, leit, venc, avisoIdade){
+  const info = document.getElementById('ofInfo');
+  const fats = await sbGet('of_faturas', 'account_id=eq.' + encodeURIComponent(oc.account_id) + '&order=fechamento.desc&limit=36');
+  const hojeD = ofHoje();
+  const partida = CONTA.data_base ? String(CONTA.data_base).slice(0,10) : null;
+  // fatura aberta fica de fora (secao 4): so a que ja fechou; e a que fechou
+  // antes da data de partida do cartao no app ja esta dentro do saldo de partida
+  const fechadas = fats.filter(f => f.fechamento && f.fechamento < hojeD && (!partida || f.fechamento >= partida));
+  OF_CONTA = oc.account_id;
+  if (!fechadas.length) {
+    info.innerHTML = ofErro('O banco ainda não mandou nenhuma fatura fechada deste cartão' +
+      (partida ? ' desde ' + fmtDA(partida) + ', quando ele começa no app' : '') + '.') + avisoIdade + venc;
+    return;
+  }
+  OF_CART = { oc, fats, fechadas, leit, venc, aviso: avisoIdade };
+  info.innerHTML = 'Cartão do banco: ' + esc(ofRotulo(oc)) +
+    ' · <a href="#" onclick="ofTroca();return false">trocar</a><div style="margin-top:6px">' +
+    '<select class="fs" id="ofFat" style="width:auto;display:inline-block" onchange="ofRodaFatura()">' +
+    fechadas.map(f => `<option value="${esc(f.fatura_id)}">${esc(ofRotuloFatura(f))}</option>`).join('') +
+    '</select></div>' + avisoIdade + venc;
+  await ofRodaFatura();
+}
+async function ofRodaFatura(){
+  if (!OF_CART) return;
+  const sel = document.getElementById('ofFat');
+  const { oc, fats, leit } = OF_CART;
+  const f = fats.find(x => x.fatura_id === (sel && sel.value)) || OF_CART.fechadas[0];
+  try{
+    // o ciclo: do dia seguinte ao fechamento anterior ate este fechamento
+    const ant = fats.find(x => x.fechamento && x.fechamento < f.fechamento);
+    let de = ant ? ofMaisDias(ant.fechamento, 1) : ofMenosDias(f.fechamento, 30);
+    const ate = f.fechamento;
+    const partida = CONTA.data_base ? String(CONTA.data_base).slice(0,10) : null;
+    let nota = '';
+    if (partida && partida > de) { de = partida; nota = ofAviso('Janela encurtada: o cartão começa em ' + fmtDA(partida) + ' no app.'); }
+    const cols = 'select=tx_id,data,valor,descricao,descricao_bruta,fatura_id,parcela_num,parcelas_total,data_compra,cartao_final,operacao';
+    const rows = await sbGet('of_staging', cols + '&account_id=eq.' + encodeURIComponent(oc.account_id) +
+      '&fatura_id=eq.' + encodeURIComponent(f.fatura_id) + '&order=data.asc');
+    // pagamento da fatura: fora (secao 3.3)
+    const pagFat = rows.filter(r => r.operacao === 'PAGAMENTO_FATURA');
+    // credito "PAGAMENTO" e ambiguo: e estorno, salvo se tiver o valor de um
+    // pagamento da fatura deste cartao — ai fica de fora e aparece na tela
+    const pagVals = (await sbGet('of_staging', 'select=valor&account_id=eq.' + encodeURIComponent(oc.account_id) +
+      '&operacao=eq.PAGAMENTO_FATURA&limit=500')).map(r => Math.abs(parseFloat(r.valor)));
+    fats.forEach(x => { if (x.pagamentos != null) pagVals.push(Math.abs(parseFloat(x.pagamentos))); });
+    const pareceVal = r => pagVals.some(v => Math.abs(v - Math.abs(parseFloat(r.valor))) < 0.005);
+    const ambiguos = rows.filter(r => r.operacao === 'PAGAMENTO' && parseFloat(r.valor) > 0 && pareceVal(r));
+    const antesDaPartida = rows.filter(r => partida && r.data < partida);
+    const usa = rows.filter(r => r.operacao !== 'PAGAMENTO_FATURA' && !ambiguos.includes(r) && !antesDaPartida.includes(r));
+    EXTRATO = usa.map(r => ({
+      data: r.data, valor: parseFloat(r.valor), saldo: NaN,
+      desc: (r.descricao || r.descricao_bruta || '') + (r.cartao_final ? ' · cartão final ' + r.cartao_final : ''),
+      parc: (r.parcelas_total > 1 && r.parcela_num && r.data_compra)
+        ? { compra: String(r.data_compra).slice(0,10), num: +r.parcela_num, total: +r.parcelas_total } : null
+    }));
+    PERIODO = { ini: de, fim: ate };
+    document.getElementById('cSaldoFim').value = '';
+    document.getElementById('uzPh').innerHTML =
+      `<div class="ubig">💳</div><div class="uprimary">Fatura do banco · ${esc(ofRotulo(oc))}</div>` +
+      `<div class="usub">${esc(ofRotuloFatura(f))} · ${EXTRATO.length} lançamentos · leitura de ${fmtDA(ofDia(leit.em))}</div>` +
+      (nota ? `<div class="usub">${nota}</div>` : '') + (OF_CART.aviso || '');
+    document.getElementById('arqInfo').textContent = 'Lendo os lançamentos do app…';
+
+    // ---- lado do app ----
+    // a vista: o ciclo, com a folga de dias do motor dos dois lados (o que
+    // casar fora do ciclo e compra que o banco pos nesta fatura)
+    const contaQ = 'account=eq.' + encodeURIComponent(CONTA.id);
+    const av = (await sbGet('transactions', contaQ + '&date=gte.' + ofMenosDias(de, JAN) + '&date=lte.' + ofMaisDias(ate, JAN) +
+      '&is_fatura_payment=eq.false&order=date.asc')).filter(t => (t.installments || 1) <= 1);
+    // parcelas: todas as do cartao desde a partida, porque a antecipada vem
+    // meses antes; casam pela chave, e as que sobrarem so contam se forem
+    // deste ciclo
+    const parc = await sbGet('transactions', contaQ + '&installments=gt.1&date=gte.' + (partida || '2026-05-01') +
+      '&is_fatura_payment=eq.false&order=date.asc');
+    const compraDe = {};
+    parc.forEach(t => { if (+t.installment_num === 1 && t.group_id != null) compraDe[t.group_id] = t.date; });
+    const faltam = [...new Set(parc.filter(t => t.group_id != null && !compraDe[t.group_id]).map(t => t.group_id))];
+    for (let i = 0; i < faltam.length; i += 50) {
+      const p1 = await sbGet('transactions', 'select=group_id,date&installment_num=eq.1&group_id=in.(' + faltam.slice(i, i + 50).join(',') + ')');
+      p1.forEach(t => { compraDe[t.group_id] = t.date; });
+    }
+    TXS = av.concat(parc);
+    MAO = await carregaMao(CONTA.id);
+    const r = casar(EXTRATO, montaCandidatos(TXS, compraDe), TOL, JAN, maoDaConta());
+    // sobra do app fora do ciclo pertence a outra fatura: nao e "falta"
+    r.soApp = r.soApp.filter(c => c.data >= de && c.data <= ate);
+    RES = r;
+    const somaLida = -EXTRATO.reduce((t, x) => t + x.valor, 0);
+    FAT = { f, de, ate, somaLida, pagFat: pagFat.length, ambiguos: ambiguos.map(x => ({ data: x.data, valor: parseFloat(x.valor), desc: x.descricao || '' })),
+            antes: antesDaPartida.length };
+    SALDO_APP = NaN; NMOV = 0;
+    desenhar(de, ate);
+    document.getElementById('resultado').style.display = '';
+    document.getElementById('arqInfo').textContent = '';
+  }catch(e){ document.getElementById('ofInfo').innerHTML += '<div>' + ofErro('Não consegui ler a fatura do banco: ' + esc(e.message)) + '</div>'; }
 }
 
 // ---------- entrada ----------

@@ -2,6 +2,29 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-23 (manhã) — Duet: Open Finance FASE B PUBLICADA (faturas de cartão na Conciliação)
+
+Gatilho 3 (segurança do Supabase). Revisão do Claude do chat de 23/12 (`claude/revisao-23-dez.md`, seção 4): ramo `fase-b-faturas` aprovado, com dois reparos. Sim do Roberto: "Pode publicar" (23/12, 8h57 SP). Ordem seguida: SQL, função, leitura real, tela.
+
+**Os dois reparos pedidos na revisão**
+- `open-finance-3-faturas.sql` v2026.12.23-a: PARTE 1 entre `begin`/`commit` (a tabela nova nunca existe, nem por um instante, com os privilégios padrão).
+- `conciliacao.html` v2026.12.23-a: passa a carregar `reserva.js`; `ofHoje()` (que decide quais faturas já fecharam) e o `hoje()` sem uso usam `JRReserva.hojeSP()`. Era a última cópia do "hoje" com dia UTC.
+- Montado sobre o main atual (fca1672): o main não tinha tocado nos três arquivos do ramo desde a base dele.
+
+**Publicado**
+1. SQL Editor: PARTE 1 (rodou sem o aviso do REVOKE, por causa da transação). Conferido pelo catálogo: `of_staging` e `of_faturas` com rls true, anon 0, PUBLIC 0, authenticated só SELECT, 1 política; 6 colunas novas; nenhum privilégio de coluna para anon ou PUBLIC. De fora, por XHR com a chave anon: 401 em `of_faturas` e em `of_staging`. Antes, rodado num Postgres 16 local com os mesmos papéis: mesmo resultado, e idempotente.
+2. Função `sync-openfinance` v2026.12.22-e (a do ramo, SHA-256 conferido antes e depois do deploy; o que estava no ar era a do main, v2026.12.22-c). Verify JWT segue desligado.
+3. Leitura disparada à mão (workflow openfinance #16): ok, v2026.12.22-e, 4 cartões, 37 faturas, 152 transações de cartão. Faturas lidas dos dois Unique e do Elite Visa; o SX Master não trouxe fatura.
+4. `conciliacao.html` v2026.12.23-a no main (este commit), com `open-finance-2-funcao.ts` e `open-finance-3-faturas.sql`.
+
+**Testes** (fora do repositório, nas notas da tarefa): cartao 12, tela-cartao 18, tela 20, multi-tela 8, motor idêntico ao main. O caso de `tela.test` que dependia da data (leitura de 18/12 envelhecendo) passou a usar a data do dia.
+
+**Aberto**
+- Na primeira vez em cada Unique, a Conciliação pergunta qual cartão do banco é ele (pelo nome); nenhum cartão está ligado ainda.
+- Diferença entre o total da fatura do banco e a soma das linhas é informativa (revisão 23/12, seção 4.5): olhar esse número nas primeiras faturas conciliadas; se a leitura estiver incompleta, o efeito é lançamento do app aparecendo como "só no app".
+- Ramo `fase-b-faturas` pode ser apagado (conteúdo no main).
+- Menu sem quebra de linha em `faturas.html` e `fluxo.html` (revisão 23/12, seção 5): não feito aqui.
+
 ## 2026-12-22 (noite, 2) — Duet: achados da revisão de 22/dez (seções 2, 3, 6, 7, 8, 9 e o 44px da chave)
 
 Tarefa pedida pelo Roberto (Tarefas). Nenhum dado mudou; só código. Nenhum dos três gatilhos (IR, ano declarado, segurança do Supabase).
