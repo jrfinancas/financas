@@ -227,7 +227,7 @@ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6
 const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json','Prefer':'return=representation'};
-const APP_VERSION='v2026.12.23-a';
+const APP_VERSION='v2026.12.24-a';
 
 // mesmo sbGet paginado das outras telas (teto de 1000 linhas da API)
 async function sbGet(t, q='') {
@@ -1828,7 +1828,7 @@ async function carregarDoBanco(){
       const livres = contas.filter(c => c.tipo === tipoOF && !c.conta_app);
       info.innerHTML = livres.length
         ? 'Qual conta do banco é a <b>' + esc(CONTA.nome || CONTA.id) + '</b>? ' +
-          '<select class="fs" id="ofSel" style="width:auto;display:inline-block">' +
+          '<select class="fs" id="ofSel" style="width:auto;max-width:100%;display:inline-block">' +
           livres.map(c => `<option value="${esc(c.account_id)}">${esc(ofRotulo(c))}</option>`).join('') +
           '</select> <button class="bclear" onclick="ofEscolhe()">Usar esta</button>'
         : ofErro('Todas as contas do banco já estão ligadas a outras contas do app.');
@@ -1958,8 +1958,8 @@ async function ofCartao(oc, leit, venc, avisoIdade){
   }
   OF_CART = { oc, fats, fechadas, leit, venc, aviso: avisoIdade };
   info.innerHTML = 'Cartão do banco: ' + esc(ofRotulo(oc)) +
-    ' · <a href="#" onclick="ofTroca();return false">trocar</a><div style="margin-top:6px">' +
-    '<select class="fs" id="ofFat" style="width:auto;display:inline-block" onchange="ofRodaFatura()">' +
+    ' · <a href="#" onclick="ofTroca();return false">trocar</a><div style="margin-top:6px;min-width:0">' +
+    '<select class="fs" id="ofFat" style="width:auto;max-width:100%;display:inline-block" onchange="ofRodaFatura()">' +
     fechadas.map(f => `<option value="${esc(f.fatura_id)}">${esc(ofRotuloFatura(f))}</option>`).join('') +
     '</select></div>' + avisoIdade + venc;
   await ofRodaFatura();

@@ -2,6 +2,19 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-24 (manhã) — Duet: Conciliação não rola mais para o lado no celular (modo cartão)
+
+Fila de 24/dez, item 2; reparo da revisão de 24/dez, seção 3.1. Ajuste de tela: nenhum dos três gatilhos (IR, ano declarado, segurança). Sim do Roberto: "Pode publicar" (24/12, 9h03 SP).
+
+**Feito**
+- `conciliacao.html` v2026.12.24-a: o seletor de fatura (`#ofFat`) ganha `max-width:100%` e o `div` que o envolve, `min-width:0`. O seletor do primeiro pareamento (`#ofSel`) ganha `max-width:100%` (rolava 51px em 320 e 11px em 360). Nada mais mudou.
+- O botão "Usar esta" (41px) não foi mexido: segue na fila (alvos de 44px).
+
+**Testes** (fora do repositório, nas notas da tarefa): página inteira carregada no Chrome com a fonte real, publicado × publicado + reparo (SHA dos dois conferido), dados fictícios, 12 larguras de 320 a 1200, três estados (início, pareamento, fatura). Antes: a fatura rolava 121px em 320, 48 em 393, 1 em 440. Depois: zero rolagem em todas as larguras e estados; seletor de fatura com 250px em 320, 323 em 393, 370 em 440 e 407 de 560 para cima, altura igual em todas. Em 560, 800 e 1200, posição e tamanho de todos os elementos do cabeçalho, do bloco do banco e do resultado idênticos antes × depois. Sem erro de script.
+
+**Aberto**
+- Nada novo.
+
 ## 2026-12-24 (manhã) — Duet: menu com quebra de linha em Faturas e Fluxo (faturas.html e fluxo.html v2026.12.24-a)
 
 Fila de 24/dez, item 3; revisão do Claude (chat) de 24/dez, seção 5. Camada 3, nenhum dos três gatilhos (só layout). Sim do Roberto: "Publicar" (24/12, 9h02 SP).
