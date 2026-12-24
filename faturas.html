@@ -40,6 +40,9 @@ header{display:flex;align-items:center;justify-content:space-between;padding:14p
 .logo{font-family:'DM Serif Display',serif;font-size:20px;letter-spacing:-.5px}.logo span{color:var(--accent)}
 nav{display:flex;gap:4px}nav a{text-decoration:none;color:var(--muted);padding:6px 10px;border-radius:8px;font-size:12px;font-weight:500;transition:all .2s}
 nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
+/* Celular (24/dez/26): mesma regra de Contas, Investimentos e Financiamentos (19/dez).
+   Sem ela o menu nao quebrava e a pagina inteira rolava para o lado. */
+@media(max-width:560px){header{flex-wrap:wrap;gap:4px;padding-left:12px;padding-right:12px}nav{flex-wrap:wrap;gap:2px;min-width:0}nav a{padding:6px 8px}}
 .main{max-width:860px;margin:0 auto;padding:20px 16px calc(20px + var(--sb))}
 .card{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px;margin-bottom:14px}
 .card-title{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.8px;color:var(--muted);margin-bottom:14px}
@@ -427,7 +430,7 @@ function addDaysStr(dateStr, n){
   const d=new Date(dateStr+'T00:00:00');d.setDate(d.getDate()+n);
   return d.toISOString().slice(0,10);
 }
-const APP_VERSION='v2026.12.22-a';
+const APP_VERSION='v2026.12.24-a';
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 function fmt(v){return parseFloat(v||0).toLocaleString('pt-BR',{minimumFractionDigits:2});}
 function fatVal(t){const a=parseFloat(t.amount||0);return t.type==='income'?-a:a;}

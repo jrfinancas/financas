@@ -2,6 +2,18 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-24 (manhã) — Duet: menu com quebra de linha em Faturas e Fluxo (faturas.html e fluxo.html v2026.12.24-a)
+
+Fila de 24/dez, item 3; revisão do Claude (chat) de 24/dez, seção 5. Camada 3, nenhum dos três gatilhos (só layout). Sim do Roberto: "Publicar" (24/12, 9h02 SP).
+
+**Feito**
+- `faturas.html` e `fluxo.html` ganharam a mesma linha de `contas`, `investimentos` e `financiamentos` (19/dez): `@media(max-width:560px){header{flex-wrap:wrap;...}nav{flex-wrap:wrap;gap:2px;min-width:0}nav a{padding:6px 8px}}`. Mais nada além do número de versão.
+- Conferido no Chrome do Mac (página inteira, dados fictícios, fonte real carregada), antigo × novo: rolagem lateral de Faturas 139→0 em 320px, 66→0 em 393px, 19→0 em 440px; Fluxo 125→0, 52→0, 5→0. Zero na versão nova de 320 a 560px. Acima de 560px (561, 1200, 1440) o cabeçalho fica igual ao de antes. Nenhum erro de script.
+- Montado sobre o main e8ba68e; nenhum outro arquivo tocado (Conciliação de fora).
+
+**Aberto**
+- Nada desta tarefa. Com isto, todas as telas com o menu padrão quebram a linha abaixo de 560px; Lançamentos e Dashboard seguem sem a regra (rolam 27 e 24px em 360px, fora do aparelho do Roberto).
+
 ## 2026-12-23 (manhã) — Duet: Open Finance FASE B PUBLICADA (faturas de cartão na Conciliação)
 
 Gatilho 3 (segurança do Supabase). Revisão do Claude do chat de 23/12 (`claude/revisao-23-dez.md`, seção 4): ramo `fase-b-faturas` aprovado, com dois reparos. Sim do Roberto: "Pode publicar" (23/12, 8h57 SP). Ordem seguida: SQL, função, leitura real, tela.
