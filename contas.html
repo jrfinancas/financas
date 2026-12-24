@@ -215,7 +215,7 @@ html:has(.mfundo[style*="display: flex"]),body:has(.mfundo[style*="display: flex
            o comprovante acha o cartao pelo final; se for cartao multiplo e o comprovante
            disser debito, o lancamento vai para a conta corrente escolhida aqui. -->
       <div class="fg"><label class="fl">Finais do cartão <span style="font-size:10px;color:var(--muted);font-weight:400;text-transform:none">(4 últimos dígitos; mais de um, separe por vírgula)</span></label>
-        <input type="text" inputmode="numeric" class="fi" id="cFinais" placeholder="Ex: 1234" autocomplete="off">
+        <input type="text" inputmode="decimal" class="fi no-mask" id="cFinais" placeholder="Ex: 1234, 5678" autocomplete="off" autocorrect="off" spellcheck="false">
         <div style="font-size:10px;color:var(--muted);margin-top:2px">a leitura do comprovante reconhece o cartão por estes números</div>
       </div>
       <div class="fr">
@@ -307,7 +307,7 @@ const SBH={'apikey':KEY,
 // SALT e AUTH saíram: o PIN local foi substituído por sessão real (auth.js).
 // Restos do esquema antigo são limpos uma vez, para não ficar lixo no aparelho.
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.22-a';
+const APP_VERSION='v2026.12.24-a';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -533,8 +533,11 @@ function onMultiploChange(){
   if(on && document.getElementById('cDebito').options.length<=1) montaSelectDebito('');
 }
 // '1234, 5678' -> '1234,5678'; devolve null se vazio, false se invalido
+// O campo abre o teclado decimal (24/dez): no iPhone em portugues a tecla e a
+// virgula, em ingles e o ponto; os dois servem de separador. class no-mask
+// tira o campo da mascara de valor (que viraria '1.234,57').
 function normFinais(v){
-  const p=String(v||'').split(/[\s,;\/]+/).map(x=>x.trim()).filter(Boolean);
+  const p=String(v||'').split(/[\s,;\/.]+/).map(x=>x.trim()).filter(Boolean);
   if(!p.length) return null;
   if(p.some(x=>!/^\d{4}$/.test(x))) return false;
   return [...new Set(p)].join(',');

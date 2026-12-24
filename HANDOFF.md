@@ -2,6 +2,20 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-24 (tarde) — Duet: vírgula nos finais do cartão no iPhone (contas.html v2026.12.24-a)
+
+Pedido do Roberto (24/12): em Contas > Editar, o iPhone não deixava digitar vírgula em "Finais do cartão". Ajuste de tela: nenhum dos três gatilhos. Sim do Roberto: "Pode publicar" (24/12, 13h20 SP).
+
+**Feito**
+- Causa: `#cFinais` tinha `inputmode="numeric"`, que no iOS abre o teclado só de dígitos (sem vírgula nem espaço).
+- `#cFinais` passa a `inputmode="decimal"` (teclado numérico com a tecla de separador: vírgula em pt-BR, ponto em inglês) e ganha `class="no-mask"`; sem ela a máscara de valor do `focusout` transformaria "1234,5678" em valor monetário. Placeholder "Ex: 1234, 5678"; autocorrect e spellcheck desligados.
+- `normFinais()` aceita também ponto como separador. O que se grava não muda: dígitos de 4 em 4, separados por vírgula, sem repetição. E-mails e Lançamentos leem o cadastro por vírgula, sem mudança. Nenhum cadastro existente foi alterado.
+
+**Testes** (fora do repositório, nas notas da tarefa): no Chrome, publicado × publicado + mudança (SHA dos dois conferido), dados fictícios, 320, 393 e 1200px. Novo grava certo com vírgula, ponto, espaço, ponto e vírgula e vírgula sobrando no fim; recusa 5 dígitos e final já usado em outro cartão; o campo não é mascarado ao sair; o Limite continua mascarado; cartão com um final grava igual; zero rolagem com a janela aberta; sem erro de script. Antigo: única diferença de regra é recusar ponto.
+
+**Aberto**
+- Conferir no iPhone dele que o teclado mostra a vírgula (o Chrome do Mac não simula o teclado do iOS).
+
 ## 2026-12-24 (manhã) — Duet: Conciliação não rola mais para o lado no celular (modo cartão)
 
 Fila de 24/dez, item 2; reparo da revisão de 24/dez, seção 3.1. Ajuste de tela: nenhum dos três gatilhos (IR, ano declarado, segurança). Sim do Roberto: "Pode publicar" (24/12, 9h03 SP).
