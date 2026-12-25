@@ -1,5 +1,5 @@
 // ============================================================
-// Finanças JR · Edge Function `sync-openfinance` · v2026.12.22-e
+// Finanças JR · Edge Function `sync-openfinance` · v2026.12.25-a
 //
 // Lê o extrato do banco na Pluggy (Pluggy Passport) e grava na área de
 // espera `of_staging`. Nada vai para `transactions`: quem casa e quem lança
@@ -35,7 +35,7 @@
 // Usa Deno.serve nativo: import de deno.land/std quebra o boot.
 // ============================================================
 
-export const VERSAO = 'v2026.12.22-e';
+export const VERSAO = 'v2026.12.25-a';
 export const PLUGGY = 'https://api.pluggy.ai';
 export const RENOVAR = 'renove em https://passport.pluggy.ai, na Wallet, na conexão deste banco';
 const VENCIDA = ['USER_AUTHORIZATION_EXPIRED', 'CONSENT_EXPIRED'];
@@ -307,7 +307,7 @@ export async function trata(req, env = (k) => Deno.env.get(k), chamaPluggy = plu
   // da função; a resposta não traz nada além de "registrada". Não grava nada.
   let corpo = null;
   try { const t = await req.text(); corpo = t ? JSON.parse(t) : null; } catch { corpo = null; }
-  if (corpo && corpo.sonda !== undefined) return sonda(corpo.sonda, env, chamaPluggy);
+  if (corpo && corpo.sonda !== undefined) return sonda(corpo.sonda, env, chamaPluggy, chamaBanco);
 
   const SB = env('SUPABASE_URL');
   const SR = env('SUPABASE_SERVICE_ROLE_KEY');
@@ -684,7 +684,113 @@ export function estatFaturas(txs, bills, hojeISO) {
   return e;
 }
 
-async function sonda(tipo, env, chamaPluggy) {
+// Terceira sondagem da fase B (25/12): os finais de cartão. A leitura no
+// painel (100 dias) mostrou que as compras vêm de um só final por cartão,
+// que um segundo final traz só a tarifa e um crédito "PAGAMENTO" igual ao
+// total da fatura anterior, e que no Master as compras fecham com o total.
+// Aqui, nas faturas do ano: por final (rotulado F1, F2... pelo volume, nunca
+// o número), quantas compras e a razão compras ÷ total de cada fatura. O
+// cadastro de Contas só diz a qual cartão do app o final pertence (nome da
+// conta); o número não sai. Nenhum valor sai: só contagens e razões.
+export function rotuloCadastro(nome) {
+  const n = String(nome || '').toLowerCase();
+  return n.includes('master') ? 'Master' : n.includes('visa') ? 'Visa' : 'outro';
+}
+export async function finaisDoCadastro(env, chamaBanco = fetch) {
+  const mapa = {};
+  const SB = env('SUPABASE_URL'), SR = env('SUPABASE_SERVICE_ROLE_KEY');
+  if (!SB || !SR) return mapa;
+  try {
+    const r = await chamaBanco(SB + '/rest/v1/contas?select=nome,cartao_finais&cartao_finais=not.is.null',
+      { headers: { apikey: SR, Authorization: 'Bearer ' + SR } });
+    if (!r.ok) return mapa;
+    for (const c of (await r.json()) || [])
+      for (const f of String(c.cartao_finais || '').split(','))
+        if (/^\d{4}$/.test(f.trim())) (mapa[f.trim()] = mapa[f.trim()] || []).push(rotuloCadastro(c.nome));
+  } catch { /* sem cadastro: o rótulo sai 'nao_lido' */ }
+  mapa.__lido = Object.keys(mapa).length > 0;
+  return mapa;
+}
+const emReaisCent = (t) => {
+  const r = Number(t && t.amountInAccountCurrency);
+  return Number.isFinite(r) && t.amountInAccountCurrency !== null && t.amountInAccountCurrency !== undefined
+    ? Math.round(Math.abs(r) * 100) : cent(t && t.amount);
+};
+const razao = (x, T) => (T ? Math.round(100 * x / T) / 100 : null);
+export function estatFinais(txs, bills, hojeISO, cadastro = {}) {
+  const posted = txs.filter(t => t && t.status !== 'PENDING');
+  const fin = (t) => { const d = String((t.creditCardMetadata || {}).cardNumber == null ? '' : t.creditCardMetadata.cardNumber).replace(/\D/g, ''); return d.length >= 4 ? d.slice(-4) : ''; };
+  const op = (t) => String(t.operationType || '');
+  const compra = (t) => t.type !== 'CREDIT' && op(t) === 'PAGAMENTO';
+  // rótulos pelo volume no ano; o número fica só aqui dentro
+  const vol = {};
+  for (const t of posted) conta1(vol, fin(t) || 'sem');
+  const ordemF = Object.keys(vol).filter(k => k !== 'sem').sort((a, b) => vol[b] - vol[a] || a.localeCompare(b));
+  const rot = {}; ordemF.forEach((k, i) => { rot[k] = 'F' + (i + 1); });
+  rot[''] = 'sem_final';
+  const R = (t) => rot[fin(t)];
+  const e = { sem_billId: posted.filter(t => !(t.creditCardMetadata || {}).billId).length,
+    billId_desconhecido: posted.filter(t => { const b = (t.creditCardMetadata || {}).billId; return b && !bills.some(x => x.id === b); }).length,
+    finais: [], faturas: [],
+    resumo: { fechadas_com_transacao: 0, fecha_so_compras: 0, fecha_debitos: 0, fecha_debitos_menos_estornos: 0, fecha_liquido: 0,
+              razao_so_compras: {} } };
+  for (const k of ordemF.concat(vol.sem ? [''] : [])) {
+    const minhas = posted.filter(t => fin(t) === k);
+    const ms = minhas.map(t => dia(t.date)).filter(Boolean).sort();
+    const cred = {}; minhas.filter(t => t.type === 'CREDIT').forEach(t => conta1(cred, op(t) || '?'));
+    const deb = {}; minhas.filter(t => t.type !== 'CREDIT').forEach(t => conta1(deb, op(t) || '?'));
+    e.finais.push({ final: rot[k],
+      cadastro: k === '' ? '-' : !cadastro.__lido ? 'nao_lido' : (cadastro[k] ? cadastro[k].join('+') : 'nenhum'),
+      transacoes: minhas.length, debitos_por_op: deb, creditos_por_op: cred,
+      primeiro_mes: ms.length ? ms[0].slice(0, 7) : null, ultimo_mes: ms.length ? ms[ms.length - 1].slice(0, 7) : null });
+  }
+  const ordem = [...bills].sort((a, b) => String(a.billClosingDate || a.dueDate).localeCompare(String(b.billClosingDate || b.dueDate)));
+  ordem.forEach((b, i) => {
+    const fecha = dia(b.billClosingDate) || dia(b.dueDate);
+    if (!fecha || fecha >= hojeISO) return;
+    const minhas = posted.filter(t => (t.creditCardMetadata || {}).billId === b.id);
+    if (!minhas.length) return;
+    e.resumo.fechadas_com_transacao++;
+    const T = cent(b.totalAmount);
+    const ant = ordem[i - 1];
+    const Tant = ant ? cent(ant.totalAmount) : null;
+    const pagAnt = (t) => t.type === 'CREDIT' && op(t) === 'PAGAMENTO' && Tant !== null && Math.abs(emReaisCent(t) - Tant) <= 1;
+    const soma = (f) => minhas.filter(f).reduce((s, t) => s + emReaisCent(t), 0);
+    const C = soma(compra), D = soma(t => t.type !== 'CREDIT');
+    const Est = soma(t => t.type === 'CREDIT' && op(t) === 'ESTORNO');
+    const Liq = D - soma(t => t.type === 'CREDIT' && op(t) !== 'PAGAMENTO_FATURA' && !pagAnt(t));
+    const perto = (x) => Math.abs(x - T) <= 1;
+    if (perto(C)) e.resumo.fecha_so_compras++;
+    if (perto(D)) e.resumo.fecha_debitos++;
+    if (perto(D - Est)) e.resumo.fecha_debitos_menos_estornos++;
+    if (perto(Liq)) e.resumo.fecha_liquido++;
+    conta1(e.resumo.razao_so_compras, String(razao(C, T)));
+    const porFinal = {};
+    for (const t of minhas) {
+      const r = R(t);
+      const x = porFinal[r] = porFinal[r] || { compras: 0, outros_debitos: 0, creditos: 0, soma_compras: 0 };
+      if (compra(t)) { x.compras++; x.soma_compras += emReaisCent(t); }
+      else if (t.type !== 'CREDIT') x.outros_debitos++;
+      else x.creditos++;
+    }
+    const linhaF = Object.keys(porFinal).sort().map(r => {
+      const x = porFinal[r];
+      return r + ' compras ' + x.compras + ' r ' + razao(x.soma_compras, T) + ' outros_deb ' + x.outros_debitos + ' cred ' + x.creditos;
+    }).join(' ; ');
+    e.faturas.push({ fechamento: fecha.slice(0, 7), total_zero: T === 0,
+      por_final: linhaF,
+      razao_so_compras: razao(C, T), razao_debitos: razao(D, T), razao_debitos_menos_estornos: razao(D - Est, T),
+      razao_liquido: razao(Liq, T),
+      credito_pagamento_igual_total_anterior: minhas.filter(pagAnt).length,
+      pagamento_fatura: minhas.filter(t => op(t) === 'PAGAMENTO_FATURA').length,
+      parcelas: minhas.filter(t => Number((t.creditCardMetadata || {}).totalInstallments) > 1).length,
+      moeda_estrangeira: minhas.filter(t => t.amountInAccountCurrency !== null && t.amountInAccountCurrency !== undefined).length,
+      encargos_razao: razao((b.financeCharges || []).reduce((s, f) => s + cent(f.amount), 0), T) });
+  });
+  return e;
+}
+
+async function sonda(tipo, env, chamaPluggy, chamaBanco = fetch) {
   if (tipo !== 'cartoes' && tipo !== 'investimentos' && tipo !== 'faturas') return resposta(400, { ok: false, motivo: 'sondagem desconhecida' });
   const ITENS = listaItens(env);
   const out = { versao: VERSAO, tipo, conexoes: [] };
@@ -701,6 +807,7 @@ async function sonda(tipo, env, chamaPluggy) {
         cx.contas_por_tipo = {};
         for (const a of contas) conta1(cx.contas_por_tipo, a.type + '/' + a.subtype);
         if (tipo === 'faturas') {
+          const cadastro = await finaisDoCadastro(env, chamaBanco);
           let n = 0;
           for (const a of contas.filter(a => a.type === 'CREDIT')) {
             n++;
@@ -709,6 +816,8 @@ async function sonda(tipo, env, chamaPluggy) {
               const txs = await lerTransacoes(apiKey, a.id, desde, chamaPluggy);
               const b = await chamaPluggy('/bills?accountId=' + encodeURIComponent(a.id), apiKey);
               c.estat = estatFaturas(txs, (b && b.results) || [], new Date().toISOString().slice(0, 10));
+              const fin = estatFinais(txs, (b && b.results) || [], new Date().toISOString().slice(0, 10), cadastro);
+              console.log('SONDA FINAIS conexao ' + (i + 1) + ' cartao ' + n + ' ' + JSON.stringify(fin));
             } catch (e) { c.erro = String(e && e.message || e).slice(0, 120); }
             console.log('SONDA conexao ' + (i + 1) + ' ' + JSON.stringify(c));
           }

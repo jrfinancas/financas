@@ -2,6 +2,20 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-25 (tarde) — Duet: sondagem dos finais de cartão (open-finance-2-funcao.ts v2026.12.25-a)
+
+Fila de 25/dez, item 1 (caminho decidido na revisão de 25/dez, seção 9). Sim do Roberto: "Publicar" (25/12, 11h54 SP). Só sondagem: nada gravado.
+
+**Feito**
+- Modo de sondagem `faturas` ganhou `estatFinais()`: por cartão do banco, os finais rotulados F1, F2... pelo volume (o número nunca sai), contagem por tipo de operação, meses em que cada final aparece, e por fatura fechada a razão compras ÷ total, débitos ÷ total e líquido ÷ total, mais quantos créditos "PAGAMENTO" têm o total da fatura anterior. `finaisDoCadastro()` lê `contas.cartao_finais` (só leitura) para dizer a qual cartão do app cada final pertence, pelo nome da conta. Sai numa linha própria do log: `SONDA FINAIS`.
+- `sonda()` recebe o acesso ao banco de `trata()` só para essa leitura. A leitura diária não mudou (diff: cabeçalho, versão e a assinatura de `sonda`).
+- Publicada no painel (SHA do texto conferido antes e depois), "Verify JWT" segue desligado. Rodada uma vez pelo workflow (entrada `faturas`, execução 19). Resultado sem valores nos documentos do Projeto do Claude.
+
+**Testes** (fora do repositório, nas notas da tarefa): dados fictícios para `estatFinais` e `finaisDoCadastro` (rótulos, cadastro lido e não lido, crédito igual à fatura anterior, moeda estrangeira, nenhum final no log); chamada completa de `trata` com sondagem falsa; suítes anteriores da função (44, 21, 24 e faturas) passam iguais.
+
+**Para o Claude (chat) revisar**
+- `estatFinais()` e `finaisDoCadastro()`; o resultado da sondagem está no Projeto.
+
 ## 2026-12-25 — Duet: lançamento com data futura entra no Fluxo de Caixa (fluxo.html v2026.12.25-a)
 
 Fila de 25/dez (rotina das 8h30), item 2. Spec: `claude/lancamento-futuro-no-fluxo-23-dez.md`. Camada 2 (lógica do número usado para decidir aplicação); nenhum dos três gatilhos (não toca IR, ano declarado nem segurança). Sim do Roberto: "Publicar" (25/12, 11h53 SP). Montado sobre o main 8035935 (botões de 44px), que não tocou em `fluxo.html`.
