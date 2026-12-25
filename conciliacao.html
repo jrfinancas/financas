@@ -71,7 +71,7 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 .lin-t{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lin-v{flex-shrink:0;font-weight:600;font-variant-numeric:tabular-nums;text-align:right;min-width:92px}
 .pos{color:var(--green)}.neg{color:var(--red)}
-.sub2{font-size:11px;color:var(--muted);padding:2px 0 2px 51px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub2{font-size:11px;color:var(--muted);padding:2px 0 2px 51px;white-space:normal;overflow-wrap:anywhere;line-height:1.45}
 .badge{font-size:10px;padding:2px 7px;border-radius:8px;font-weight:600;flex-shrink:0}
 .b-ok{background:rgba(52,211,153,.15);color:var(--green)}
 .b-warn{background:rgba(251,191,36,.15);color:var(--yellow)}
@@ -88,6 +88,10 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 .empty{text-align:center;color:var(--muted);padding:28px;font-size:13px}
 /* Celular: botoes de contorno ("Usar esta", Cancelar) com 44px de altura. Fila 25/dez. */
 @media(max-width:560px){.bclear{min-height:44px}}
+/* Celular: a descricao ganha a primeira linha inteira (os selos, o valor e o botao descem para a segunda) e o
+   aviso amarelo embaixo do lancamento quebra a linha em vez de ser cortado. Antes, com dois selos, a descricao
+   sumia e o aviso terminava em reticencias. 25/dez. */
+@media(max-width:560px){#listas .lin{flex-wrap:wrap;row-gap:6px}#listas .lin-t{flex:1 1 calc(100% - 51px);white-space:normal;overflow-wrap:anywhere}#listas .lin-v{margin-left:auto;min-width:0}.sub2{padding-left:0}}
 .aviso{background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.25);border-radius:10px;padding:11px 13px;font-size:12px;color:var(--yellow);line-height:1.6;margin-bottom:12px}
 </style>
 </head>
@@ -229,7 +233,7 @@ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6
 const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json','Prefer':'return=representation'};
-const APP_VERSION='v2026.12.25-a';
+const APP_VERSION='v2026.12.25-b';
 
 // mesmo sbGet paginado das outras telas (teto de 1000 linhas da API)
 async function sbGet(t, q='') {
@@ -1066,7 +1070,7 @@ function desenhar(de, ate){
   // passa o indice, nao o objeto: descricao com aspas quebraria o atributo
   const linB = (x,i) => `<div class="lin"><span class="lin-d">${fmtD(x.data)}</span><span class="lin-t">${esc(x.desc||'—')}</span><span class="lin-v ${x.valor<0?'neg':'pos'}">${fmt(x.valor)}</span><button class="ico" onclick="abrirLancar(${i})">Lançar</button></div>` + dica(x);
   const linA = (x,i) => `<div class="lin"><span class="lin-d">${fmtD(x.data)}</span><span class="lin-t">${esc(x.desc||'—')}</span>` +
-      (x.conciliado ? '<span class="badge b-info">já conciliado</span>' : '') +
+      (x.conciliado ? '<span class="badge b-info" title="Marcado antes como conferido (tela de Faturas ou conciliação passada); não quer dizer que bateu com o banco">conferido antes</span>' : '') +
       (x.parc ? '<span class="badge b-info">parcela ' + x.parc.num + '/' + x.parc.total + '</span>' : '') +
       `<span class="lin-v ${x.valor<0?'neg':'pos'}">${fmt(x.valor)}</span>` +
       `<button class="ico" onclick="abrirCasar(${i})" title="Casar à mão com uma linha do extrato">Casar…</button></div>` +
@@ -1092,7 +1096,13 @@ function desenhar(de, ate){
       <div class="grp-body" ${id==='casados'?'style="display:none"':''}>${itens.length?itens.map(render).join(''):'<div class="empty">Nada aqui.</div>'}${rodape||''}</div></div>`;
   }
 
-  document.getElementById('listas').innerHTML =
+  // Fatura do cartao: o selo "conferido antes" e a marca da tela de Faturas, e a
+  // lista "Casaram" e so a proposta da tela. Lidos juntos, pareciam conciliacao
+  // ja feita com o banco (Roberto, 25/dez).
+  const legenda = FAT ? '<div class="nota" style="margin-bottom:10px">Nada aqui fica gravado até você tocar no botão ' +
+    '“Marcar … como conciliados”, embaixo das listas. O selo “conferido antes” é a marca que o lançamento já tinha ' +
+    '(por exemplo, a que você dá na tela de Faturas); não quer dizer que ele bateu com o banco.</div>' : '';
+  document.getElementById('listas').innerHTML = legenda +
     bloco('casados', 'Casaram', P.length + (impr.length?' · '+impr.length+' com ressalva':''), 'b-ok', P, linP,
           '<div class="nota" style="padding-top:8px">Os com ressalva casaram por tolerância de centavos, por data próxima ou somando linhas. Vale conferir.</div>') +
     bloco('sobanco', 'Só no extrato — falta lançar', SB_.length + ' · R$ ' + fmt(somaB), SB_.length?'b-bad':'b-ok', SB_, linB) +

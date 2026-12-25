@@ -2,6 +2,25 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-25 (tarde) — Duet: fatura do cartão na Conciliação legível no celular (conciliacao.html v2026.12.25-b)
+
+Pedido do Roberto (25/12, no iPhone): no modo cartão, o aviso amarelo aparecia cortado e as compras que ele já tinha marcado pareciam "fechadas com o banco". Ajuste de tela: nenhum dos três gatilhos. Sim do Roberto: "Publicar" (25/12, 12h41 SP).
+
+**Causa** (conferida com leitura só de consulta no painel e o motor publicado rodado no navegador, nada gravado)
+- O casamento funciona (na fatura mais recente do único cartão ligado, quase tudo casa). O selo "já conciliado" é a marca que o Roberto dá na tela de Faturas; lido ao lado da lista "Casaram", parecia baixa no banco.
+- No celular, com dois selos (conciliado + parcela), a descrição ficava com largura zero, o botão "Casar…" saía da tela e o aviso amarelo "↔ parecido" (o motivo da sobra) era cortado em uma linha com reticências. Não veio do ajuste dos botões de 44px.
+
+**Feito** (só tela; nada de lógica)
+- Linha de aviso embaixo do lançamento quebra a linha em vez de cortar (vale também para o quadro das últimas conciliações); no celular, sem o recuo de 51px.
+- Até 560px, nas listas: a descrição ocupa a primeira linha; selos, valor e botão descem.
+- Selo "já conciliado" passa a "conferido antes". No modo cartão, nota acima das listas: nada é gravado até "Marcar … como conciliados", e "conferido antes" não quer dizer que bateu com o banco.
+
+**Testes** (fora do repositório, nas notas da tarefa): Chrome do Mac, aba de example.com, página inteira em iframe, fonte real, dados fictícios, publicado × publicado + mudança (SHA conferido), 12 larguras de 320 a 1200. Antes: descrição com 0px até 440, todos os avisos cortados, botões fora da tela até 430. Depois: nada cortado, rolagem lateral 0, botões na tela. Em 800 e 1200 só muda o cabeçalho em 1px (letra da versão). Sem erro de script.
+
+**Aberto**
+- "Casar…", "Lançar" e "Desfazer" das listas seguem com 30px de altura no celular.
+- Sobras reais da fatura (compra que não vem neste cartão do banco; parcela lançada com número ou total diferente do banco) continuam para casar à mão.
+
 ## 2026-12-25 (tarde) — Duet: demais alvos de toque de Lançamentos com 44px no celular (lancamentos.html v2026.12.25-b)
 
 Pedido do Roberto (25/12, "Aumentar todos"), depois de ver que os botões fora da primeira lista continuavam pequenos. Ajuste de tela: nenhum dos três gatilhos. Sim do Roberto: "Publicar" (25/12, 12h09 SP).
