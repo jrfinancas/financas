@@ -233,7 +233,7 @@ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6
 const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json','Prefer':'return=representation'};
-const APP_VERSION='v2026.12.25-c';
+const APP_VERSION='v2026.12.25-d';
 
 // mesmo sbGet paginado das outras telas (teto de 1000 linhas da API)
 async function sbGet(t, q='') {
@@ -999,6 +999,24 @@ async function rodar(de, ate){
   }catch(e){ toast('✕ '+e.message,'var(--red)','white'); document.getElementById('arqInfo').textContent=''; }
 }
 
+// Fatura do cartao: quais lancamentos que sobraram so no app explicam, no
+// centavo, a diferenca entre o total que o banco informa e a soma da leitura.
+// Caso real (25/12): parcelas de duas compras antigas estao na fatura do
+// banco mas nao vem na leitura; a diferenca de cada fatura era exatamente
+// elas. So aponta quando UMA combinacao de ate 4 despesas fecha;
+// se nenhuma ou mais de uma fechar, nao diz nada. Nao casa nem grava nada.
+function explicaDiferenca(itens, dz){
+  if (!(dz > 0.005)) return null;
+  const pool = itens.filter(x => x.valor < 0).slice(0, 14);
+  const achados = [];
+  (function rec(i, atual, soma){
+    if (atual.length && Math.abs(soma - dz) < 0.005) achados.push(atual.slice());
+    if (atual.length >= 4 || achados.length > 1) return;
+    for (let k = i; k < pool.length; k++) { atual.push(pool[k]); rec(k + 1, atual, soma - pool[k].valor); atual.pop(); }
+  })(0, [], 0);
+  return achados.length === 1 ? achados[0] : null;
+}
+
 function desenhar(de, ate){
   // ---- fechamento ----
   const base = (CONTA.data_base && CONTA.saldo_base != null) ? parseFloat(CONTA.saldo_base) : parseFloat(CONTA.saldo_inicial||0);
@@ -1018,6 +1036,9 @@ function desenhar(de, ate){
   if (FAT) {
     const tot = FAT.f.total == null ? NaN : parseFloat(FAT.f.total);
     const dz = isNaN(tot) ? NaN : tot - FAT.somaLida;
+    RES.soApp.forEach(x => { delete x._noTotal; });
+    const expl = explicaDiferenca(RES.soApp, dz);
+    if (expl) expl.forEach(x => { x._noTotal = expl.length; });
     document.getElementById('fechamento').innerHTML =
       `<div class="fbox"><div class="flab">Total da fatura no banco</div><div class="fval">${isNaN(tot)?'—':'R$ '+fmt(tot)}</div></div>
        <div class="fbox"><div class="flab">Soma das linhas lidas</div><div class="fval">R$ ${fmt(FAT.somaLida)}</div></div>
@@ -1030,7 +1051,12 @@ function desenhar(de, ate){
       (FAT.ambiguos.length ? '<br><span style="color:var(--yellow)">Deixei de fora ' + FAT.ambiguos.length +
         (FAT.ambiguos.length === 1 ? ' crédito que parece' : ' créditos que parecem') + ' pagamento (mesmo valor de um pagamento da fatura): ' +
         FAT.ambiguos.map(x => fmtD(x.data) + ' ' + esc(x.desc || '—') + ' ' + fmt(x.valor)).join('; ') + '.</span>' : '') +
-      (FAT.antes ? '<br>' + FAT.antes + ' linha(s) desta fatura são de antes da data de partida do cartão no app e ficaram de fora.' : '');
+      (FAT.antes ? '<br>' + FAT.antes + ' linha(s) desta fatura são de antes da data de partida do cartão no app e ficaram de fora.' : '') +
+      (expl ? '<br><span style="color:var(--green)">A diferença de R$ ' + fmt(dz) + ' é exatamente ' +
+        (expl.length === 1 ? 'este lançamento' : 'a soma destes ' + expl.length + ' lançamentos') + ' do app: ' +
+        expl.map(x => fmtD(x.data) + ' ' + esc(x.desc || '—') + ' ' + fmt(x.valor)).join('; ') +
+        '. ' + (expl.length === 1 ? 'Ele está' : 'Eles estão') + ' no total da fatura do banco, mas não ' +
+        (expl.length === 1 ? 'veio' : 'vieram') + ' na leitura (costuma ser parcela de compra mais antiga).</span>' : '');
   } else
   document.getElementById('fechamento').innerHTML =
     `<div class="fbox"><div class="flab">O app calcula</div><div class="fval">${isNaN(calc)?'—':'R$ '+fmt(calc)}</div></div>
@@ -1072,9 +1098,12 @@ function desenhar(de, ate){
   const linA = (x,i) => `<div class="lin"><span class="lin-d">${fmtD(x.data)}</span><span class="lin-t">${esc(x.desc||'—')}</span>` +
       (x.conciliado ? '<span class="badge b-info" title="Marcado antes como conferido (tela de Faturas ou conciliação passada); não quer dizer que bateu com o banco">conferido antes</span>' : '') +
       (x.parc ? '<span class="badge b-info">parcela ' + x.parc.num + '/' + x.parc.total + '</span>' : '') +
+      (x._noTotal ? '<span class="badge b-ok">no total do banco</span>' : '') +
       `<span class="lin-v ${x.valor<0?'neg':'pos'}">${fmt(x.valor)}</span>` +
       `<button class="ico" onclick="abrirCasar(${i})" title="Casar à mão com uma linha do extrato">Casar…</button></div>` +
-      (x._parcTexto ? '<div class="sub2" style="color:var(--yellow)">A parcela está só no texto deste lançamento (sem número e total de parcelas no app); por isso não casa pela parcela do banco.</div>' : '') + dica(x);
+      (x._noTotal ? '<div class="sub2" style="color:var(--green)">Está no total da fatura do banco, mas não veio na leitura: a diferença do total é exatamente ' +
+        (x._noTotal === 1 ? 'este lançamento' : 'a soma deste e de outros ' + (x._noTotal - 1) + ' marcados assim') + '.</div>' :
+      (x._parcTexto ? '<div class="sub2" style="color:var(--yellow)">A parcela está só no texto deste lançamento (sem número e total de parcelas no app); por isso não casa pela parcela do banco.</div>' : '') + dica(x));
   const linP = (p,i) => {
     const b0 = p.bancos[0];
     const total = p.bancos.reduce((s,x)=>s+x.valor,0);

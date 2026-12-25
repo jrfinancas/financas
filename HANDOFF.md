@@ -2,6 +2,22 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-25 (tarde) — Duet: fatura do cartão na Conciliação aponta o que está no total do banco e não veio na leitura (conciliacao.html v2026.12.25-d)
+
+Pedido do Roberto (25/12): na fatura do Unique Visa sobravam duas compras parceladas que estão na fatura física. Ajuste de tela: nenhum dos três gatilhos. Sim do Roberto: "Pode publicar" (25/12, 15h15 SP).
+
+**Causa** (leitura só de consulta no painel; nada gravado)
+- A leitura do banco não traz nenhuma linha dessas duas compras parceladas. Nas três faturas lidas, a diferença entre o total que o banco informa e a soma da leitura é, no centavo, exatamente a parcela de uma delas (fatura mais recente) ou a das duas (as duas anteriores). As duas compras são de antes de dez/2025; a sondagem anual só mostrou compras do Unique Visa de dez/2025 em diante. Hipótese: o banco não manda pela leitura parcela de compra com mais de ~12 meses (a parcela entra no total da fatura).
+- Os lançamentos do app estão certos (parcelas anteriores lançadas uma a uma; a 8/10 do app é a 16/18 do banco).
+
+**Feito** (só tela, modo cartão)
+- Se UMA combinação de até 4 despesas do "Só no app" explica no centavo a diferença (total do banco − soma lida), essas linhas ganham o selo "no total do banco" e uma linha verde; o "↔ parecido" delas some; nota verde no fechamento. Nenhuma ou mais de uma combinação: nada é dito. Não casa, não grava, não muda o botão de marcar.
+
+**Testes** (fora do repositório, nas notas da tarefa): motor publicado rodado no navegador com os dados reais, sem gravar: aponta a parcela certa em cada uma das três faturas. Tela no Chrome do Mac (aba de example.com, dados fictícios, publicado × publicado + mudança, SHA conferido) em 320, 393, 560 e 1200: sem rolagem lateral, nada cortado, sem erro de script. Casos-limite (sem par, ambíguo, diferença zero ou negativa, crédito) não marcam nada.
+
+**Aberto**
+- Confirmar a hipótese dos 12 meses (ou de um final de cartão que não vem) com a fatura física: só ele vê o final ao lado da compra.
+
 ## 2026-12-25 (tarde) — Duet: casar à mão uma linha do extrato com vários lançamentos do app (conciliacao.html v2026.12.25-c)
 
 Pedido do Roberto (25/12, conciliando a XP): dois lançamentos do app correspondem a uma só linha do extrato e a tela não deixava casar. Mudança de tela: nenhum dos três gatilhos. Sim do Roberto: "Pode publicar" (25/12, 14h46 SP).
