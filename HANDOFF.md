@@ -2,6 +2,20 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-25 (tarde) — Duet: demais alvos de toque de Lançamentos com 44px no celular (lancamentos.html v2026.12.25-b)
+
+Pedido do Roberto (25/12, "Aumentar todos"), depois de ver que os botões fora da primeira lista continuavam pequenos. Ajuste de tela: nenhum dos três gatilhos. Sim do Roberto: "Publicar" (25/12, 12h09 SP).
+
+**Feito**
+- Só CSS, até 560px: links do menu do topo, "Moeda estrangeira", × de remover linha (Dividido, Holerite, divisão da recorrente), "+ Adicionar linha"/"+ Entrada"/"+ Desconto", Marcar OK e Não deduzir (IR), linhas do resumo do IR, Exportar CSV, Filtros, Limpar filtros, Carregar mais, editar e apagar do Histórico, botões das recorrentes (Lançar, Pular, Desligar, Editar, ✕), "Valor estimado", "Holerite de rescisão", IOF do câmbio, buscar cotação, aplicar câmbio, inserir referência do mês, × das janelas, botões de tipo: todos com pelo menos 44px. Coluna do × no Holerite passa de 32 para 44px (campo do valor 120→110).
+- Nada de lógica mudou.
+
+**Testes** (fora do repositório, nas notas da tarefa): Chrome do Mac, aba de example.com, página inteira em iframe, fonte real, dados fictícios (Histórico, recorrentes e pendentes do IR preenchidos), publicado × publicado + mudança (SHA conferido), 320, 360, 393, 430, 560, 561, 800 e 1200. Até 560 nenhum alvo abaixo de 44 nas 7 abas e na janela de edição (a caixinha de Moeda estrangeira fica dentro da faixa de 44px, que é toda clicável). Rolagem lateral igual a antes em todas as abas. Em 561, 800 e 1200, posição e tamanho de todos os elementos idênticos ao publicado (controle com só o número de versão trocado). Sem erro de script.
+
+**Aberto** (já existiam, não mexidos)
+- Holerite rola para o lado no celular (19px em 393): campo da data do pagamento na grade de 2 colunas.
+- Histórico com os filtros abertos rola para o lado abaixo de 390 (66px em 320); Recorrentes 1px em 320.
+
 ## 2026-12-25 (tarde) — Duet: sondagem dos finais de cartão (open-finance-2-funcao.ts v2026.12.25-a)
 
 Fila de 25/dez, item 1 (caminho decidido na revisão de 25/dez, seção 9). Sim do Roberto: "Publicar" (25/12, 11h54 SP). Só sondagem: nada gravado.

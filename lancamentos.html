@@ -368,6 +368,18 @@ nav a.active, nav a:hover { background: var(--surface2); color: var(--accent); }
 @media(max-width:560px){ .rbtn, .bclear, .aibtn { min-height: 44px; } }
 /* Celular: menu quebra a linha, igual as outras telas (sem rolagem para o lado). */
 @media(max-width:560px){header{flex-wrap:wrap;gap:4px;padding-left:12px;padding-right:12px}nav{flex-wrap:wrap;gap:2px;min-width:0}nav a{padding:6px 8px}}
+/* Celular: os demais alvos de toque com 44px (pedido do Roberto 25/12, "Aumentar todos"). */
+@media(max-width:560px){
+  nav a { min-height: 44px; display: inline-flex; align-items: center; }
+  .fxtoggle, .addline, .irbtn, .recact, .fxfetch, .iofrow, #histMore { min-height: 44px; }
+  .txbtn, .rmvbtn, .mclose { min-width: 44px; min-height: 44px; }
+  .psrow { grid-template-columns: 1fr 110px 44px; }
+  button[onclick^="exportIR"], button[onclick^="toggleHistFilters"], button[onclick^="clearHistFilters"],
+  button[onclick^="applyFX"], button[onclick^="addRefMes"] { min-height: 44px; }
+  label:has(> #pResc) { min-height: 44px; margin-top: 0; }
+  .tbtn, div:has(> #recEstimated) { min-height: 44px; }
+  .ircrow { min-height: 44px; align-items: center; }
+}
 </style>
 </head>
 <body style="">
@@ -946,7 +958,7 @@ document.addEventListener('focusout',function(e){
 // ============================================================
 const SB  = 'https://tggtktjblunlbsjbhlls.supabase.co';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRnZ3RrdGpibHVubGJzamJobGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyODM0MTksImV4cCI6MjA5MTg1OTQxOX0.POdSpd63K5WfCoLWn0LwqSm5SFRTOSEukLGRExCrP_o';
-const APP_VERSION = 'v2026.12.25-a';  // atualizar a cada publicação
+const APP_VERSION = 'v2026.12.25-b';  // atualizar a cada publicação
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 const PROXY = SB + '/functions/v1/analyze-receipt';
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
