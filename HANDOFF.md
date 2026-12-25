@@ -2,6 +2,20 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-25 — Duet: botões com 44px no celular em Lançamentos e Conciliação (lancamentos.html e conciliacao.html v2026.12.25-a)
+
+Fila de 25/dez (rotina das 8h30, item 3): alvos de toque abaixo de 44px. Ajuste de tela: nenhum dos três gatilhos. Sim do Roberto: "Publicar" (25/12, 11h53 SP).
+
+**Feito**
+- `lancamentos.html` v2026.12.25-a: até 560px, `.rbtn` (status do comprovante), `.bclear` (Limpar, Cancelar) e `.aibtn` (Ler com IA) ganham `min-height:44px`. Antes: 34, 42 e 42,5px em 393. Também até 560px, o cabeçalho recebe a mesma linha de quebra do menu de Contas, Investimentos, Financiamentos, Faturas e Fluxo (`header`/`nav` com `flex-wrap`), porque o número de versão novo deixava a página 1px mais larga que a tela em 393; com a linha, a rolagem do menu some também abaixo de 390 (73→0 em 320, 33→0 em 360).
+- `conciliacao.html` v2026.12.25-a: até 560px, `.bclear` com `min-height:44px` ("Usar esta" do primeiro pareamento: 42→44; Cancelar das janelas).
+- Nada de lógica mudou nas duas telas.
+
+**Testes** (fora do repositório, nas notas da tarefa): Chrome do Mac, aba de example.com, página inteira em iframe, fonte real, dados fictícios, publicado × publicado + mudança (SHA conferido), 13 larguras de 320 a 1200. Lançamentos: abas Normal, Dividido, Câmbio, Holerite, Recorrentes e Histórico; menor botão 44 em todas até 560; rolagem lateral 0 de 320 a 560 em todas as abas, menos Holerite (ver Aberto). Conciliação: início, pareamento e fatura; zero rolagem; "Usar esta" com 44 de 320 a 560. Em 561, 800 e 1200, posição e tamanho de todos os elementos idênticos antes × depois nas duas telas (controle com só o número de versão trocado). Sem erro de script.
+
+**Aberto**
+- Lançamentos › Holerite rola para o lado no celular (19px em 393, 92 em 320), já antes desta mudança: a grade de duas colunas do cartão do holerite não encolhe o campo de data. Não mexido aqui.
+
 ## 2026-12-24 (tarde) — Duet: vírgula nos finais do cartão no iPhone (contas.html v2026.12.24-a)
 
 Pedido do Roberto (24/12): em Contas > Editar, o iPhone não deixava digitar vírgula em "Finais do cartão". Ajuste de tela: nenhum dos três gatilhos. Sim do Roberto: "Pode publicar" (24/12, 13h20 SP).

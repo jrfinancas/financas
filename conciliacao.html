@@ -86,6 +86,8 @@ nav a.active,nav a:hover{background:var(--surface2);color:var(--accent)}
 #toast{position:fixed;bottom:calc(20px + var(--sb));left:50%;transform:translateX(-50%) translateY(70px);background:var(--green);color:#0d0f14;padding:11px 18px;border-radius:12px;font-weight:600;font-size:13px;opacity:0;transition:all .3s;z-index:10000;max-width:90vw;text-align:center}
 #toast.show{transform:translateX(-50%) translateY(0);opacity:1}
 .empty{text-align:center;color:var(--muted);padding:28px;font-size:13px}
+/* Celular: botoes de contorno ("Usar esta", Cancelar) com 44px de altura. Fila 25/dez. */
+@media(max-width:560px){.bclear{min-height:44px}}
 .aviso{background:rgba(251,191,36,.08);border:1px solid rgba(251,191,36,.25);border-radius:10px;padding:11px 13px;font-size:12px;color:var(--yellow);line-height:1.6;margin-bottom:12px}
 </style>
 </head>
@@ -227,7 +229,7 @@ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6
 const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json','Prefer':'return=representation'};
-const APP_VERSION='v2026.12.24-a';
+const APP_VERSION='v2026.12.25-a';
 
 // mesmo sbGet paginado das outras telas (teto de 1000 linhas da API)
 async function sbGet(t, q='') {

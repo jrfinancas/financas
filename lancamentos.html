@@ -364,6 +364,10 @@ nav a.active, nav a:hover { background: var(--surface2); color: var(--accent); }
   opacity: 0; transition: all .3s; z-index: 10000; white-space: normal; max-width: 92vw;
   text-align: center; box-shadow: 0 8px 24px rgba(0,0,0,.45); cursor: pointer; }
 #toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+/* Celular: botoes que gravam com 44px de altura (status do comprovante, Limpar, Ler com IA). Fila 25/dez. */
+@media(max-width:560px){ .rbtn, .bclear, .aibtn { min-height: 44px; } }
+/* Celular: menu quebra a linha, igual as outras telas (sem rolagem para o lado). */
+@media(max-width:560px){header{flex-wrap:wrap;gap:4px;padding-left:12px;padding-right:12px}nav{flex-wrap:wrap;gap:2px;min-width:0}nav a{padding:6px 8px}}
 </style>
 </head>
 <body style="">
@@ -942,7 +946,7 @@ document.addEventListener('focusout',function(e){
 // ============================================================
 const SB  = 'https://tggtktjblunlbsjbhlls.supabase.co';
 const KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InRnZ3RrdGpibHVubGJzamJobGxzIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzYyODM0MTksImV4cCI6MjA5MTg1OTQxOX0.POdSpd63K5WfCoLWn0LwqSm5SFRTOSEukLGRExCrP_o';
-const APP_VERSION = 'v2026.12.22-a';  // atualizar a cada publicação
+const APP_VERSION = 'v2026.12.25-a';  // atualizar a cada publicação
 document.addEventListener('DOMContentLoaded',()=>{const e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 const PROXY = SB + '/functions/v1/analyze-receipt';
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
