@@ -2,6 +2,24 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-25 (noite) — Duet: fatura do cartão na Conciliação lê lançamentos com data fora do ciclo e diz se a fatura fechou (conciliacao.html v2026.12.25-e)
+
+Pedido do Roberto (25/12, noite): no Unique Master, uma linha de estorno do banco não sumia depois de "Lançar" (ele lançou duas vezes); e, ao terminar o Unique Visa, a tela não dizia se a fatura tinha fechado. Ajuste de tela: nenhum dos três gatilhos. Sim do Roberto: "Publicar e apagar" (25/12, 20h19 SP).
+
+**Causa** (leitura só de consulta no painel)
+- O banco pôs na fatura de dezembro um estorno datado de outubro. A tela só lia os lançamentos do app do ciclo da fatura (com folga de 5 dias); o lançamento feito por "Lançar", com a data do banco, ficava de fora e a linha continuava em "Só no extrato".
+- No modo cartão não havia linha de situação: nada dizia "fechou" ou "não fechou".
+
+**Feito**
+- A janela dos lançamentos do app passa a cobrir também a data mais antiga e a mais nova das linhas da fatura (com a mesma folga). "Só no app" continua limitado ao ciclo.
+- Linha de situação no topo da nota: "✓ Fatura fechada…" (dizendo quantos lançamentos ainda faltam marcar, ou que todos já estão marcados) ou "Ainda não fecha: …" (linhas só no extrato, lançamentos só no app, diferença sem explicação). Depois de "Marcar … como conciliados", a tela redesenha.
+- Dados (com o sim dele): apagado um dos dois lançamentos repetidos do estorno; ficou o primeiro. Cópia do apagado nas notas da tarefa, fora do repositório.
+
+**Testes** (fora do repositório, nas notas da tarefa): aba de example.com no Chrome do Mac, dados fictícios, publicado × publicado + mudança (SHA conferido), 393 e 1200. Publicado reproduz o defeito; novo casa o estorno, mostra "Fatura fechada", muda para "todos marcados" depois de marcar; cenário com sobras mostra o que falta. Sem rolagem lateral, sem erro de script.
+
+**Aberto**
+- O Unique Visa está desligado do cartão do banco (algum "trocar"); na próxima abertura a tela pergunta e ele escolhe o cartão certo.
+
 ## 2026-12-25 (tarde) — Duet: fatura do cartão na Conciliação aponta o que está no total do banco e não veio na leitura (conciliacao.html v2026.12.25-d)
 
 Pedido do Roberto (25/12): na fatura do Unique Visa sobravam duas compras parceladas que estão na fatura física. Ajuste de tela: nenhum dos três gatilhos. Sim do Roberto: "Pode publicar" (25/12, 15h15 SP).

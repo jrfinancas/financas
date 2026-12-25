@@ -233,7 +233,7 @@ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6
 const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json','Prefer':'return=representation'};
-const APP_VERSION='v2026.12.25-d';
+const APP_VERSION='v2026.12.25-e';
 
 // mesmo sbGet paginado das outras telas (teto de 1000 linhas da API)
 async function sbGet(t, q='') {
@@ -1039,11 +1039,25 @@ function desenhar(de, ate){
     RES.soApp.forEach(x => { delete x._noTotal; });
     const expl = explicaDiferenca(RES.soApp, dz);
     if (expl) expl.forEach(x => { x._noTotal = expl.length; });
+    // situacao da fatura em uma linha, no topo da nota (Roberto, 25/12: ao
+    // terminar, a tela nao dizia se a fatura tinha fechado)
+    const faltaB = RES.soBanco.length, faltaA = RES.soApp.filter(x => !x._noTotal).length;
+    const difOk = isNaN(dz) || Math.abs(dz) < 0.005 || !!expl;
+    const naoMarcados = RES.pares.reduce((n, p) => n + p.apps.filter(a => !a.conciliado).length, 0);
+    const situacao = (!faltaB && !faltaA && difOk)
+      ? '<div style="color:var(--green);font-weight:600;margin-bottom:6px">✓ Fatura fechada: tudo o que o banco mandou casou com o app' +
+        (expl ? ', e a diferença do total está explicada' : '') + '.' +
+        (naoMarcados ? ' Falta só tocar em “Marcar … como conciliados” para gravar ' + naoMarcados + (naoMarcados === 1 ? ' lançamento.' : ' lançamentos.') :
+          ' Todos os lançamentos já estão marcados como conciliados.') + '</div>'
+      : '<div style="color:var(--yellow);font-weight:600;margin-bottom:6px">Ainda não fecha: ' +
+        [faltaB ? faltaB + (faltaB === 1 ? ' linha só no extrato' : ' linhas só no extrato') : '',
+         faltaA ? faltaA + (faltaA === 1 ? ' lançamento só no app' : ' lançamentos só no app') : '',
+         !difOk ? 'diferença do total sem explicação' : ''].filter(Boolean).join(', ') + '.</div>';
     document.getElementById('fechamento').innerHTML =
       `<div class="fbox"><div class="flab">Total da fatura no banco</div><div class="fval">${isNaN(tot)?'—':'R$ '+fmt(tot)}</div></div>
        <div class="fbox"><div class="flab">Soma das linhas lidas</div><div class="fval">R$ ${fmt(FAT.somaLida)}</div></div>
        <div class="fbox"><div class="flab">Diferença (informativa)</div><div class="fval">${isNaN(dz)?'—':'R$ '+fmt(dz)}</div></div>`;
-    document.getElementById('fechNota').innerHTML =
+    document.getElementById('fechNota').innerHTML = situacao +
       esc(ofRotuloFatura(FAT.f)) + '. O total que o banco informa é só informação: na conferência de 22/12 ele quase nunca ' +
       'foi a soma das compras que o próprio banco envia, então a diferença não impede a conciliação.' +
       (FAT.pagFat ? '<br>' + FAT.pagFat + (FAT.pagFat === 1 ? ' pagamento' : ' pagamentos') + ' da fatura ficaram de fora: ' +
@@ -1193,6 +1207,7 @@ async function conciliarCasados(){
   for (const id of ids) { try { await sbUpd('transactions', id, {reconciled:true}); ok++; } catch(e){} }
   toast('✓ ' + ok + ' conciliados');
   RES.pares.forEach(p => p.apps.forEach(a => a.conciliado = true));
+  if (FAT) desenhar(FAT.de, FAT.ate);   // a linha de situacao passa a dizer que esta tudo marcado
 }
 
 // ---------- onde mora um casamento feito a mao ----------
@@ -2183,7 +2198,14 @@ async function ofRodaFatura(){
     // a vista: o ciclo, com a folga de dias do motor dos dois lados (o que
     // casar fora do ciclo e compra que o banco pos nesta fatura)
     const contaQ = 'account=eq.' + encodeURIComponent(CONTA.id);
-    const av = (await sbGet('transactions', contaQ + '&date=gte.' + ofMenosDias(de, JAN) + '&date=lte.' + ofMaisDias(ate, JAN) +
+    // a janela do app cobre tambem as linhas desta fatura com data fora do
+    // ciclo: o banco pode por na fatura de dez um estorno datado de outubro.
+    // Antes, o lancamento feito por "Lancar" nessa data nao era lido, a linha
+    // ficava em "so no extrato" e convidava a lancar de novo (Roberto, 25/12).
+    const datasB = EXTRATO.map(x => x.data).filter(Boolean).sort();
+    const deApp = datasB.length && datasB[0] < de ? datasB[0] : de;
+    const ateApp = datasB.length && datasB[datasB.length - 1] > ate ? datasB[datasB.length - 1] : ate;
+    const av = (await sbGet('transactions', contaQ + '&date=gte.' + ofMenosDias(deApp, JAN) + '&date=lte.' + ofMaisDias(ateApp, JAN) +
       '&is_fatura_payment=eq.false&order=date.asc')).filter(t => (t.installments || 1) <= 1);
     // parcelas: todas as do cartao desde a partida, porque a antecipada vem
     // meses antes; casam pela chave, e as que sobrarem so contam se forem
