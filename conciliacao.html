@@ -233,7 +233,7 @@ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6
 const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json','Prefer':'return=representation'};
-const APP_VERSION='v2026.12.25-b';
+const APP_VERSION='v2026.12.25-c';
 
 // mesmo sbGet paginado das outras telas (teto de 1000 linhas da API)
 async function sbGet(t, q='') {
@@ -1068,7 +1068,7 @@ function desenhar(de, ate){
            (partes.length ? ' · ' + partes.join(', ') : '') + '</div>';
   };
   // passa o indice, nao o objeto: descricao com aspas quebraria o atributo
-  const linB = (x,i) => `<div class="lin"><span class="lin-d">${fmtD(x.data)}</span><span class="lin-t">${esc(x.desc||'—')}</span><span class="lin-v ${x.valor<0?'neg':'pos'}">${fmt(x.valor)}</span><button class="ico" onclick="abrirLancar(${i})">Lançar</button></div>` + dica(x);
+  const linB = (x,i) => `<div class="lin"><span class="lin-d">${fmtD(x.data)}</span><span class="lin-t">${esc(x.desc||'—')}</span><span class="lin-v ${x.valor<0?'neg':'pos'}">${fmt(x.valor)}</span><button class="ico" onclick="abrirCasarB(${i})" title="Casar à mão com um ou mais lançamentos do app">Casar…</button><button class="ico" onclick="abrirLancar(${i})">Lançar</button></div>` + dica(x);
   const linA = (x,i) => `<div class="lin"><span class="lin-d">${fmtD(x.data)}</span><span class="lin-t">${esc(x.desc||'—')}</span>` +
       (x.conciliado ? '<span class="badge b-info" title="Marcado antes como conferido (tela de Faturas ou conciliação passada); não quer dizer que bateu com o banco">conferido antes</span>' : '') +
       (x.parc ? '<span class="badge b-info">parcela ' + x.parc.num + '/' + x.parc.total + '</span>' : '') +
@@ -1237,7 +1237,14 @@ async function apagaMao(bl){
 // Agora ele faz o que o nome diz: voce escolhe com qual linha do
 // extrato aquele lancamento casa.
 let CS = null;
+// O modal casa nos dois sentidos. CS_MODO 'app': parte de um lancamento do
+// app e escolhe linhas do extrato (ja existia). 'banco': parte de uma linha
+// do extrato e escolhe lancamentos do app — o caso da XP em 25/dez, dois
+// lancamentos do app contra uma linha so, que o passe 3 so pegava dentro
+// da tolerancia e da janela, e a mao nao tinha como fazer.
+let CS_MODO = 'app', CB = null;
 function abrirCasar(i){
+  CS_MODO = 'app'; CB = null;
   CS = RES.soApp[i];
   if (!CS) return;
   document.getElementById('csSub').innerHTML =
@@ -1270,10 +1277,63 @@ function abrirCasar(i){
 // Soma dos selecionados contra o lancamento do app, ao vivo. Mostrar a
 // diferenca ANTES de confirmar e o que evita casar 2 linhas quando sao 3.
 function csSelecionadas(){
+  const lista = CS_MODO === 'banco' ? RES.soApp : RES.soBanco;
   return Array.prototype.slice.call(document.querySelectorAll('.csOp'))
-    .filter(e => e.checked).map(e => RES.soBanco[+e.value]).filter(Boolean);
+    .filter(e => e.checked).map(e => lista[+e.value]).filter(Boolean);
+}
+// Partindo de uma linha do extrato: lista os lancamentos do app que sobraram,
+// primeiro os de mesmo sinal e mais perto na data (as partes de uma soma
+// nao tem valor perto do total, entao a data e que ordena).
+function abrirCasarB(i){
+  CS_MODO = 'banco'; CS = null;
+  CB = RES.soBanco[i];
+  if (!CB) return;
+  document.getElementById('csSub').innerHTML =
+    'Linha do extrato: <b>' + esc(CB.desc||'—') + '</b> · ' + fmt(CB.valor) + ' em ' + fmtD(CB.data) +
+    '<br>Escolha o lançamento do app que corresponde a ela, ou vários, se a soma deles é que bate.';
+  const opc = RES.soApp
+    .map((a, j) => ({ a, j, dv: Math.abs(a.valor - CB.valor), dd: dias(a.data, CB.data),
+                      ms: Math.sign(a.valor) === Math.sign(CB.valor) ? 0 : 1 }))
+    .sort((x, y) => (x.ms - y.ms) || (x.dd - y.dd) || (x.dv - y.dv))
+    .slice(0, 20);
+  document.getElementById('csLista').innerHTML = opc.length
+    ? opc.map(o => `<label class="lin" style="cursor:pointer">` +
+        `<input type="checkbox" class="csOp" value="${o.j}" onchange="csAtualiza()" style="margin-right:8px">` +
+        `<span class="lin-d">${fmtD(o.a.data)}</span>` +
+        `<span class="lin-t">${esc(o.a.desc||'—')}</span>` +
+        `<span class="lin-v ${o.a.valor<0?'neg':'pos'}">${fmt(o.a.valor)}</span></label>` +
+        (o.dd ? `<div class="sub2">${o.dd}d de distância</div>` : '')).join('')
+    : '<div class="empty">Não há lançamento do app sobrando para casar.</div>';
+  document.getElementById('csBtn').style.display = opc.length ? '' : 'none';
+  csAtualiza();
+  document.getElementById('mdCasar').classList.add('on');
+}
+function csAtualizaB(){
+  const aps = csSelecionadas();
+  const cx = document.getElementById('csSoma'), bt = document.getElementById('csBtn');
+  const aj = document.getElementById('csAjusteBox');
+  if (!aps.length) {
+    cx.style.display = 'none';
+    if (bt) { bt.disabled = true; bt.textContent = 'Casar'; }
+    if (aj) aj.style.display = 'none';
+    return;
+  }
+  const soma = aps.reduce((s, a) => s + a.valor, 0);
+  const dv = Math.abs(soma - CB.valor);
+  cx.style.display = '';
+  cx.innerHTML =
+    `${aps.length} lançamento${aps.length>1?'s':''} do app: <b>${fmt(soma)}</b> · ` +
+    `linha do extrato: <b>${fmt(CB.valor)}</b><br>` +
+    (dv < 0.005
+      ? '<span style="color:var(--green)">Fecha ao centavo ✓</span>'
+      : `<span style="color:var(--yellow)">Difere R$ ${fmt(dv)}</span>`);
+  if (bt) { bt.disabled = false; bt.textContent = 'Casar ' + aps.length + ' lançamento' + (aps.length>1?'s':''); }
+  // corrigir o valor so com um lancamento de uma linha: com dois nao ha
+  // como saber qual deles esta errado
+  if (aj) aj.style.display = (aps.length === 1 && aps[0].ids && aps[0].ids.length === 1 && dv >= 0.005) ? 'flex' : 'none';
 }
 function csAtualiza(){
+  if (CS_MODO === 'banco') { if (CB) csAtualizaB(); return; }
   const bls = csSelecionadas();
   const cx = document.getElementById('csSoma'), bt = document.getElementById('csBtn');
   const aj = document.getElementById('csAjusteBox');
@@ -1298,7 +1358,7 @@ function csAtualiza(){
   // num grupo de quatro nao ha como saber qual delas corrigir
   if (aj) aj.style.display = (CS.ids && CS.ids.length === 1 && dv >= 0.005) ? 'flex' : 'none';
 }
-function fecharCasar(){ document.getElementById('mdCasar').classList.remove('on'); CS = null; }
+function fecharCasar(){ document.getElementById('mdCasar').classList.remove('on'); CS = null; CB = null; CS_MODO = 'app'; }
 
 // Um casamento a mao errado tem de ter volta, senao o erro fica gravado.
 async function desfazerMao(i){
@@ -1331,6 +1391,7 @@ async function desfazerMao(i){
 }
 
 async function casarSel(){
+  if (CS_MODO === 'banco') return casarSelB();
   const bls = csSelecionadas(), alvo = CS;
   if (!bls.length || !alvo) return;
   const soma = Math.round(bls.reduce((s, b) => s + b.valor, 0) * 100) / 100;
@@ -1419,6 +1480,78 @@ async function casarSel(){
   const { de, ate } = janela();
   // mexer no valor muda o saldo do app: recalcula antes de redesenhar,
   // senao o quadro do fechamento mostra o numero de antes da correcao
+  if (ajuste !== null && !FAT) { try { SALDO_APP = await calcSaldoApp(ate); } catch(e){} }
+  desenhar(de, ate);
+}
+
+// Uma linha do extrato contra um ou mais lancamentos do app. Grava UM
+// vinculo (a linha do extrato) com os ids de todos os lancamentos; o passe 0
+// ja junta todos os candidatos que tem algum desses ids, entao o par volta
+// inteiro na proxima rodada, e o Desfazer (que percorre bancos e apps do
+// par) devolve tudo.
+async function casarSelB(){
+  const aps = csSelecionadas(), bl = CB;
+  if (!aps.length || !bl) return;
+  const soma = Math.round(aps.reduce((s, a) => s + a.valor, 0) * 100) / 100;
+  const dv = Math.abs(soma - bl.valor);
+  const umLanc = aps.length === 1 && aps[0].ids && aps[0].ids.length === 1;
+  const mesmoSinal = (soma < 0) === (bl.valor < 0);
+  const cx = document.getElementById('csAjusta');
+  const querAjustar = !!(cx && cx.checked);
+  let ajuste = null;
+  if (dv >= 0.005) {
+    if (umLanc && mesmoSinal && querAjustar) {
+      if (!confirm('O extrato diz R$ ' + fmt(Math.abs(bl.valor)) +
+                   ' e o app tem R$ ' + fmt(Math.abs(soma)) + '.\n\n' +
+                   'Vou corrigir o lançamento do app para R$ ' + fmt(Math.abs(bl.valor)) +
+                   ' e casar os dois. Confirma?')) return;
+      ajuste = Math.round(Math.abs(bl.valor) * 100) / 100;
+    } else {
+      const porque = aps.length > 1 ? '\n\n(São vários lançamentos do app somados; não dá para saber qual corrigir.)'
+                   : !mesmoSinal ? '\n\n(Os sinais são opostos — isso não é valor errado, é entrada contra saída. Vale conferir o lançamento.)'
+                   : '';
+      if (!confirm('Os valores diferem em R$ ' + fmt(dv) +
+          '.\n\nCasar assim registra que bateram, mas a diferença continua no saldo.' +
+          porque + '\n\nConfirma?')) return;
+    }
+  }
+  const ids = [];
+  aps.forEach(a => (a.ids || []).forEach(id => { if (ids.indexOf(id) < 0) ids.push(id); }));
+  const antes = ids.map(id => { const t = TXS.find(x => x.id === id); return !!(t && t.reconciled); });
+  // o vinculo primeiro; se falhar, nada e marcado
+  try { await salvaMao(bl, ids, antes); }
+  catch(e){ toast('✕ não consegui guardar o vínculo: '+e.message,'var(--red)','white'); return; }
+  const antigo = ajuste !== null ? Math.abs(soma) : null;
+  for (const id of ids) {
+    const campos = { reconciled: true };
+    if (ajuste !== null) {
+      campos.amount = ajuste;
+      const t = TXS.find(x => x.id === id);
+      const nota = 'valor corrigido na conciliação de ' + fmt(antigo) + ' para ' + fmt(ajuste);
+      campos.memo = (t && t.memo) ? (t.memo + ' · ' + nota) : nota;
+    }
+    try {
+      await sbUpd('transactions', id, campos);
+      const t = TXS.find(x => x.id === id);
+      if (t && ajuste !== null) { t.amount = ajuste; t.memo = campos.memo; }
+      if (t) t.reconciled = true;
+    } catch(e) {
+      toast('✕ não consegui gravar o lançamento: '+e.message,'var(--red)','white');
+      return;
+    }
+  }
+  if (ajuste !== null) aps[0].valor = bl.valor;
+  RES.soBanco = RES.soBanco.filter(b => b !== bl);
+  RES.soApp = RES.soApp.filter(a => aps.indexOf(a) < 0);
+  RES.pares.push({ bancos: [bl], apps: aps,
+    nota: 'à mão' + (aps.length > 1 ? ' · ' + aps.length + ' do app' : '') +
+      (ajuste !== null ? ' · valor corrigido de R$ ' + fmt(antigo) + ' para R$ ' + fmt(ajuste)
+       : dv >= 0.005 ? ' · difere R$ ' + fmt(dv) : '') });
+  aps.forEach(a => { a.conciliado = true; });
+  fecharCasar();
+  toast(ajuste !== null ? '✓ casado e valor corrigido para R$ ' + fmt(ajuste)
+      : '✓ casado à mão' + (aps.length > 1 ? ' com ' + aps.length + ' lançamentos' : ''));
+  const { de, ate } = janela();
   if (ajuste !== null && !FAT) { try { SALDO_APP = await calcSaldoApp(ate); } catch(e){} }
   desenhar(de, ate);
 }

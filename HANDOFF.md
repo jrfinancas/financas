@@ -2,6 +2,23 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-25 (tarde) — Duet: casar à mão uma linha do extrato com vários lançamentos do app (conciliacao.html v2026.12.25-c)
+
+Pedido do Roberto (25/12, conciliando a XP): dois lançamentos do app correspondem a uma só linha do extrato e a tela não deixava casar. Mudança de tela: nenhum dos três gatilhos. Sim do Roberto: "Pode publicar" (25/12, 14h46 SP).
+
+**Causa**
+- A mão só existia no sentido "um lançamento do app contra uma ou várias linhas do extrato" (botão "Casar…" em "Só no app"). O inverso só fechava sozinho, pelo motor, com a soma dentro da tolerância e as datas dentro da janela (padrão 5 dias). Fora disso, não havia saída.
+
+**Feito**
+- Botão "Casar…" também nas linhas de "Só no extrato — falta lançar". Abre a mesma janela, agora listando os lançamentos do app que sobraram (mesmo sinal primeiro, depois pela data mais perto; até 20), com seleção múltipla, soma e diferença ao vivo antes de confirmar.
+- Grava um vínculo só (a linha do extrato) com os lançamentos escolhidos; a rodada seguinte refaz o par inteiro e o "Desfazer" devolve tudo, como nos casamentos à mão já existentes. Nenhuma estrutura nova no banco.
+- Correção do valor pelo extrato só quando é um lançamento de uma linha só e do mesmo sinal (mesma regra do sentido antigo); com dois ou mais, casa com a diferença à vista, após confirmação.
+
+**Testes** (fora do repositório, nas notas da tarefa): tela real em Node com DOM mínimo e banco simulado, dados fictícios: 30 conferências (abre, soma, fecha ao centavo, grava um vínculo com os dois, marca os dois, rodada nova mantém o par, Desfazer volta tudo, correção de valor com um só, sentido antigo inalterado, sem erro de script). A versão publicada falha na primeira conferência do botão novo.
+
+**Aberto**
+- Sem conferência visual no navegador; no celular o botão novo desce para a segunda linha junto com o valor e o "Lançar".
+
 ## 2026-12-25 (tarde) — Duet: fatura do cartão na Conciliação legível no celular (conciliacao.html v2026.12.25-b)
 
 Pedido do Roberto (25/12, no iPhone): no modo cartão, o aviso amarelo aparecia cortado e as compras que ele já tinha marcado pareciam "fechadas com o banco". Ajuste de tela: nenhum dos três gatilhos. Sim do Roberto: "Publicar" (25/12, 12h41 SP).
