@@ -2,6 +2,25 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-25 — Duet: lançamento com data futura entra no Fluxo de Caixa (fluxo.html v2026.12.25-a)
+
+Fila de 25/dez (rotina das 8h30), item 2. Spec: `claude/lancamento-futuro-no-fluxo-23-dez.md`. Camada 2 (lógica do número usado para decidir aplicação); nenhum dos três gatilhos (não toca IR, ano declarado nem segurança). Sim do Roberto: "Publicar" (25/12, 11h53 SP). Montado sobre o main 8035935 (botões de 44px), que não tocou em `fluxo.html`.
+
+**Feito**
+- Quarta fonte da projeção: `eventosLancados()` lê os lançamentos já gravados de amanhã (`date=gt.TODAY`) até o fim do período, e só os das contas do total (`window._opContas`), com o mesmo corte de data-base e o mesmo sinal do saldo de partida (`income` soma; `expense` e `transfer` subtraem). A janela começa onde o saldo para (`date=lte.TODAY`): nada conta duas vezes.
+- Transferência com as duas pernas gravadas vira UM evento `transfer` (par pelas convenções de `pernaDaTransferencia()`: id + 99999 ou mesmo `group_id` com uma só perna do outro tipo; exige mesma data e valor). O `efeitoEv` existente decide o efeito: entre duas contas do total, zero e "não muda o saldo"; para a corretora, saída; da corretora, entrada. Perna sozinha conta pelo próprio sinal.
+- Cartão e investimento ficam de fora (o cartão já vai pela fatura). Pagamento de fatura agendado entra como saída da conta que paga; a fatura daquele ciclo já saía da projeção por estar paga.
+- Na lista, selo **LANÇADO** (fato, sem ≈); rodapé conta "já lançados". `CLABEL` ganhou `transferencia`. Comentário da recorrente única atualizado (a premissa "já está no saldo" só valia até hoje).
+- Regra do saldo de hoje intocada. `TODAY` continua o do aparelho (revisão de 25/dez, 7.2: fora desta tarefa).
+
+**Testes** (fora do repositório, nas notas da tarefa): o script real da tela rodado em Node com DOM mínimo e banco fictício, publicado × novo. Os 7 casos da spec e 9 extras (borda do período, 90 dias, data-base futura, mensal lançada adiantada, parcela paga adiantada, pagamento de fatura agendado, texto escapado, sem erro de script): novo 32/32; publicado falha exatamente nos casos de lançamento futuro. Sem lançamento futuro nas contas do total, gráfico, piso, lista, contador e saldos saem idênticos ao publicado em 30, 60 e 90 dias (24/24).
+
+**Para o Claude (chat) revisar**
+- `eventosLancados()` e o bloco novo em `loadFluxo()` (`fluxo.html`). Nada mais mudou na lógica.
+
+**Aberto**
+- Conferência na tela com o PIN não feita (tarefa aberta pela rotina, sem o Chrome dele).
+
 ## 2026-12-25 — Duet: botões com 44px no celular em Lançamentos e Conciliação (lancamentos.html e conciliacao.html v2026.12.25-a)
 
 Fila de 25/dez (rotina das 8h30, item 3): alvos de toque abaixo de 44px. Ajuste de tela: nenhum dos três gatilhos. Sim do Roberto: "Publicar" (25/12, 11h53 SP).

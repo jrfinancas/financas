@@ -178,7 +178,7 @@ const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json',};
 try{ localStorage.removeItem('jr_auth_v3'); localStorage.removeItem('jr_pin_hash'); }catch(e){}
-const APP_VERSION='v2026.12.24-a';
+const APP_VERSION='v2026.12.25-a';
 document.addEventListener('DOMContentLoaded',function(){var e=document.getElementById('appVer');if(e)e.textContent=APP_VERSION;});
 
 // ---------- Biometria (Face ID / Touch ID) via WebAuthn ----------
@@ -234,7 +234,7 @@ function refreshBioUI(){
 }
 
 const ALABEL={'santander-unique-visa':'Santander Unique Visa','santander-unique-master':'Santander Unique Master','santander-cc':'Santander CC','porto-visa':'Porto Visa Infinite','xp':'XP','daycoval':'Daycoval','wise':'Wise','carteira':'Carteira'};
-const CLABEL={aluguel:'Aluguel',animais:'Animais',arranjos:'Arranjos Dom.',automovel:'Automóvel',contas:'Contas',saude:'Saúde',viagens:'Viagens',impostos:'Impostos',hobbies:'Hobbies',vestuario:'Vestuário',seguros:'Seguros',educacao:'Educação','outras-despesas':'Outras Desp.',utilitarios:'Utilitários',juros:'Juros','despesas-trabalho':'Trab.','taxas-bancarias':'Taxas',doacoes:'Doações',salario:'Salário',bonus:'Bônus',dividendos:'Dividendos'};
+const CLABEL={aluguel:'Aluguel',animais:'Animais',arranjos:'Arranjos Dom.',automovel:'Automóvel',contas:'Contas',saude:'Saúde',viagens:'Viagens',impostos:'Impostos',hobbies:'Hobbies',vestuario:'Vestuário',seguros:'Seguros',educacao:'Educação','outras-despesas':'Outras Desp.',utilitarios:'Utilitários',juros:'Juros','despesas-trabalho':'Trab.','taxas-bancarias':'Taxas',doacoes:'Doações',salario:'Salário',bonus:'Bônus',dividendos:'Dividendos',transferencia:'Transferência'};
 
 
 
@@ -359,7 +359,8 @@ const TODAY=(d=>new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10
 // mais (ou menos) firme do que e.
 const SELO={
   financiamento:'<span style="background:rgba(248,113,113,.14);color:var(--red);border-radius:5px;padding:1px 5px;margin-right:5px;font-size:9px">PARCELA</span>',
-  fatura:'<span style="background:rgba(251,191,36,.14);color:var(--yellow);border-radius:5px;padding:1px 5px;margin-right:5px;font-size:9px">FATURA</span>'
+  fatura:'<span style="background:rgba(251,191,36,.14);color:var(--yellow);border-radius:5px;padding:1px 5px;margin-right:5px;font-size:9px">FATURA</span>',
+  lancamento:'<span style="background:rgba(52,211,153,.14);color:var(--green);border-radius:5px;padding:1px 5px;margin-right:5px;font-size:9px">LANÇADO</span>'
 };
 
 // CONTAS_SALDO, uma lista de tres contas chumbada aqui, foi removida em
@@ -412,6 +413,57 @@ const PASSO_MES={monthly:1, quarterly:3, semiannual:6, yearly:12};
 function unicaFeita(r){
   return r.frequency==='once' &&
     ((r.launch_history||[]).includes(r.next_date) || (r.skip_history||[]).includes(r.next_date));
+}
+
+// ================= lancamentos ja gravados com data futura =================
+// Spec: claude/lancamento-futuro-no-fluxo-23-dez.md (23/dez/2026).
+// O saldo de partida corta em hoje (date<=hoje) e a projecao so conhecia
+// recorrentes, parcelas e faturas: um lancamento gravado com data futura nao
+// estava em lugar nenhum ate o dia chegar. Esta e a quarta fonte: o que ja
+// esta gravado de AMANHA ate o fim do periodo, nas contas do total, com o
+// mesmo efeito que tera no saldo quando a data chegar (receita soma, o resto
+// subtrai, inclusive o pagamento de fatura, que e uma linha 'transfer' so).
+// Transferencia com as duas pernas gravadas vira UM evento 'transfer' (o
+// efeitoEv decide: entre duas contas do total nao muda nada). Pares pelas
+// mesmas duas convencoes de pernaDaTransferencia() em lancamentos.html:
+// id da entrada = id da saida + 99999, ou o mesmo group_id com uma so perna
+// do outro tipo; e exige mesma data e mesmo valor para juntar.
+function eventosLancados(txs, opContas, hoje, fim){
+  const op=new Set((opContas||[]).map(c=>c.id));
+  const baseDe={}; (opContas||[]).forEach(c=>{ baseDe[c.id]=c.data_base||'2026-05-01'; });
+  // mesma janela e mesmo corte da data-base do saldo (loadSaldos)
+  const rows=(txs||[]).filter(t=>t && t.date>hoje && t.date<=fim
+    && !(op.has(t.account) && t.date<baseDe[t.account]));
+  const ehPerna=t=>t.category==='transferencia' && !t.is_fatura_payment && t.type!=='transfer';
+  const mesmo=(a,b)=>a.date===b.date && Math.abs((parseFloat(a.amount)||0)-(parseFloat(b.amount)||0))<0.005;
+  const porId={}; rows.forEach(t=>{ porId[String(t.id)]=t; });
+  const usado=new Set(), out=[];
+  rows.forEach(t=>{
+    if(usado.has(t) || !ehPerna(t) || t.type!=='expense') return;
+    let par=porId[String(Number(t.id)+99999)];
+    if(!(par && ehPerna(par) && par.type==='income' && !usado.has(par) && mesmo(t,par))){
+      par=null;
+      if(t.group_id!=null){
+        const g=rows.filter(x=>x!==t && String(x.group_id)===String(t.group_id) && ehPerna(x) && x.type==='income');
+        if(g.length===1 && g[0].account!==t.account && !usado.has(g[0]) && mesmo(t,g[0])) par=g[0];
+      }
+    }
+    if(!par || !(op.has(t.account)||op.has(par.account))) return;
+    usado.add(t); usado.add(par);
+    out.push({date:t.date, fonte:'lancamento', name:t.payee_display||t.payee||'Transferência',
+      amount:parseFloat(t.amount)||0, type:'transfer', category:'transferencia',
+      account:t.account, account_dest:par.account, estimated:false});
+  });
+  rows.forEach(t=>{
+    if(usado.has(t) || !op.has(t.account)) return;
+    const fat=!!t.is_fatura_payment;
+    out.push({date:t.date, fonte:'lancamento',
+      name:t.payee_display||t.payee||(fat?'Pagamento de fatura':'Lançamento'),
+      amount:parseFloat(t.amount)||0, type:t.type==='income'?'income':'expense',
+      category:fat?'contas':t.category, account:t.account, estimated:false,
+      detalhe:fat?'pagamento de fatura':null});
+  });
+  return out;
 }
 
 async function startApp(){
@@ -625,7 +677,8 @@ async function loadFluxo(){
     for(const r of recs){
       if(r.end_date && r.end_date<TODAY) continue; // ended
       // Unica ja lancada ou pulada fica na lista como registro e sai da
-      // projecao (o lancamento, se houve, ja esta no saldo).
+      // projecao. O lancamento, se houve, ja esta no saldo (data ate hoje) ou
+      // volta pela fonte dos ja lancados (data futura: ver eventosLancados).
       if(unicaFeita(r)) continue;
       // Desligada no interruptor da tela de Recorrentes: fica na lista, sai daqui.
       if(r.ativo===false) continue;
@@ -731,13 +784,26 @@ async function loadFluxo(){
       }
     }catch(e){ console.error('faturas no fluxo:',e); }
 
+    // ================= lancamentos ja gravados, de amanha em diante =================
+    // Ver eventosLancados(). Le todas as contas porque a outra perna de uma
+    // transferencia pode estar fora do total (corretora): o efeito sai certo
+    // e a tela mostra uma linha so.
+    try{
+      if(Array.isArray(window._opContas) && window._opContas.length){
+        const fut=await sbGet('transactions',
+          'select=id,account,type,amount,date,payee,payee_display,category,group_id,is_fatura_payment'
+          +`&date=gt.${TODAY}&date=lte.${endDate}`);
+        eventosLancados(fut, window._opContas, TODAY, endDate).forEach(e=>eventos.push(e));
+      }
+    }catch(e){ console.error('lancamentos futuros no fluxo:',e); }
+
     // Sort by date
     eventos.sort((a,b)=>a.date.localeCompare(b.date));
     // quantos vieram de cada fonte: sem isso nao da para saber se a
     // parcela e a fatura realmente entraram
     const porFonte={};
     eventos.forEach(e=>{porFonte[e.fonte||'recorrente']=(porFonte[e.fonte||'recorrente']||0)+1;});
-    const rot={recorrente:'recorrentes', financiamento:'financiamento', fatura:'faturas'};
+    const rot={recorrente:'recorrentes', financiamento:'financiamento', fatura:'faturas', lancamento:'já lançados'};
     document.getElementById('projCount').textContent=
       `(${eventos.length} eventos · `+Object.keys(rot).filter(k=>porFonte[k])
         .map(k=>porFonte[k]+' '+rot[k]).join(' · ')+')';
