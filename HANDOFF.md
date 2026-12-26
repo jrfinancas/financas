@@ -2,6 +2,25 @@
 
 Mais recente em cima. Repositório público: nada de valores, contas, contratos ou dados financeiros aqui.
 
+## 2026-12-26 (manhã) — Duet: Conciliação v2026.12.26-a: saldo fechado, selo da fatura e bloco dos já conferidos
+
+Pedido do Roberto (fila de 26/dez, bloco 1, itens 1 a 3; spec `claude/conciliacao-conferido-antes-25-dez.md`, seções 3.1, 3.2 e 4). Ajuste de tela: nenhum dos três gatilhos. Sim do Roberto: "Publicar" (26/12, 09h20 SP).
+
+**Feito** (só `conciliacao.html`, só tela; nada gravado de forma diferente)
+- Extrato de conta: com o saldo final do extrato preenchido e a diferença abaixo de meio centavo, linha verde no topo das listas: "✓ O saldo fecha com o extrato." e, se sobrou algo, "O que está abaixo é pareamento pendente, não dinheiro faltando."
+- Extrato de conta: lançamento sem par que já tem a marca de conciliado sai de "Só no app" e vai para o bloco "Já conferidos antes, sem par nesta leitura", recolhido por padrão, com a explicação dentro. Contagem e soma de "Só no app" passam a ser só dos novos. O "Casar…" de cada linha continua apontando para o mesmo item (índice original).
+- Fatura do cartão: selo "conferido antes" vira "marcado na tela de Faturas"; a legenda acima das listas perde a frase que explicava o selo. Na fatura NÃO separo os marcados: lá um sem par pode ser compra que o banco não mandou, e a linha de situação conta com eles.
+- Não mexidos: motor de casamento, linha de situação da fatura, registro da conciliação (as sobras registradas continuam contando todos), "Marcar … como conciliados".
+
+**Para o Claude (chat) revisar**
+- `desenhar()`: `linA(x,i,semSelo)`, `bloco(..., intro)` com `fechado` para `conferidos`, `saldoFecha`/`linhaSaldo`, `SAres`/`SAconf`. Texto do banco segue por `esc()`.
+- Escopo: separar só no extrato de conta (decisão do Duet, motivo acima).
+
+**Testes** (dados fictícios): Node/jsdom 31/31 (saldo fecha, não fecha, vazio, tudo casado, fatura; índice do Casar…; escape). Chrome, aba example.com, página inteira, fonte real, 12 larguras 320–1200, extrato de conta (fechado e aberto) e fatura: rolagem lateral 0, botões dentro da tela, nada cortado, sem erro.
+
+**Aberto**
+- Guardar o par, não só a marca (dívida, seção 3.3 da spec).
+
 ## 2026-12-25 (noite) — Duet: fatura do cartão na Conciliação lê lançamentos com data fora do ciclo e diz se a fatura fechou (conciliacao.html v2026.12.25-e)
 
 Pedido do Roberto (25/12, noite): no Unique Master, uma linha de estorno do banco não sumia depois de "Lançar" (ele lançou duas vezes); e, ao terminar o Unique Visa, a tela não dizia se a fatura tinha fechado. Ajuste de tela: nenhum dos três gatilhos. Sim do Roberto: "Publicar e apagar" (25/12, 20h19 SP).

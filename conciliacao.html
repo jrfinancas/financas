@@ -233,7 +233,7 @@ const KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6
 const SBH={'apikey':KEY,
   get 'Authorization'(){ return 'Bearer '+((window.JRAuth&&JRAuth.token())||KEY); },
   'Content-Type':'application/json','Prefer':'return=representation'};
-const APP_VERSION='v2026.12.25-e';
+const APP_VERSION='v2026.12.26-a';
 
 // mesmo sbGet paginado das outras telas (teto de 1000 linhas da API)
 async function sbGet(t, q='') {
@@ -1109,8 +1109,12 @@ function desenhar(de, ate){
   };
   // passa o indice, nao o objeto: descricao com aspas quebraria o atributo
   const linB = (x,i) => `<div class="lin"><span class="lin-d">${fmtD(x.data)}</span><span class="lin-t">${esc(x.desc||'—')}</span><span class="lin-v ${x.valor<0?'neg':'pos'}">${fmt(x.valor)}</span><button class="ico" onclick="abrirCasarB(${i})" title="Casar à mão com um ou mais lançamentos do app">Casar…</button><button class="ico" onclick="abrirLancar(${i})">Lançar</button></div>` + dica(x);
-  const linA = (x,i) => `<div class="lin"><span class="lin-d">${fmtD(x.data)}</span><span class="lin-t">${esc(x.desc||'—')}</span>` +
-      (x.conciliado ? '<span class="badge b-info" title="Marcado antes como conferido (tela de Faturas ou conciliação passada); não quer dizer que bateu com o banco">conferido antes</span>' : '') +
+  // Selo da marca de conferido (Roberto, 26/12): na fatura do cartao a marca
+  // vem da tela de Faturas, e o nome do lugar dispensa legenda. No extrato de
+  // conta o lancamento marcado e sem par vai para o bloco proprio (abaixo),
+  // cujo titulo ja diz isso, entao ali o selo nao aparece.
+  const linA = (x,i,semSelo) => `<div class="lin"><span class="lin-d">${fmtD(x.data)}</span><span class="lin-t">${esc(x.desc||'—')}</span>` +
+      (x.conciliado && !semSelo ? '<span class="badge b-info" title="Marcado antes como conferido (tela de Faturas ou conciliação passada da fatura); não quer dizer que bateu com o banco">marcado na tela de Faturas</span>' : '') +
       (x.parc ? '<span class="badge b-info">parcela ' + x.parc.num + '/' + x.parc.total + '</span>' : '') +
       (x._noTotal ? '<span class="badge b-ok">no total do banco</span>' : '') +
       `<span class="lin-v ${x.valor<0?'neg':'pos'}">${fmt(x.valor)}</span>` +
@@ -1133,23 +1137,50 @@ function desenhar(de, ate){
           (p.bancos.length>1 ? `<div class="sub2">extrato: ${p.bancos.map(b=>esc(b.desc)+' '+fmt(b.valor)).join(' + ')}</div>` : ''));
   };
 
-  function bloco(id, titulo, badge, cor, itens, render, rodape){
-    return `<div class="grp"><div class="grp-head" onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none'">
+  function bloco(id, titulo, badge, cor, itens, render, rodape, intro){
+    const fechado = id === 'casados' || id === 'conferidos';
+    return `<div class="grp" id="grp-${id}"><div class="grp-head" onclick="this.nextElementSibling.style.display=this.nextElementSibling.style.display==='none'?'block':'none'">
       <span class="grp-nome">${titulo}</span><span class="badge ${cor}">${badge}</span></div>
-      <div class="grp-body" ${id==='casados'?'style="display:none"':''}>${itens.length?itens.map(render).join(''):'<div class="empty">Nada aqui.</div>'}${rodape||''}</div></div>`;
+      <div class="grp-body" ${fechado?'style="display:none"':''}>${intro||''}${itens.length?itens.map(render).join(''):'<div class="empty">Nada aqui.</div>'}${rodape||''}</div></div>`;
   }
 
   // Fatura do cartao: o selo "conferido antes" e a marca da tela de Faturas, e a
   // lista "Casaram" e so a proposta da tela. Lidos juntos, pareciam conciliacao
   // ja feita com o banco (Roberto, 25/dez).
   const legenda = FAT ? '<div class="nota" style="margin-bottom:10px">Nada aqui fica gravado até você tocar no botão ' +
-    '“Marcar … como conciliados”, embaixo das listas. O selo “conferido antes” é a marca que o lançamento já tinha ' +
-    '(por exemplo, a que você dá na tela de Faturas); não quer dizer que ele bateu com o banco.</div>' : '';
-  document.getElementById('listas').innerHTML = legenda +
+    '“Marcar … como conciliados”, embaixo das listas.</div>' : '';
+
+  // Extrato de conta (Roberto, 25/12): quando o SALDO fecha com o extrato, a
+  // tela diz isso antes das listas. O que sobra nelas e pareamento pendente,
+  // nao dinheiro faltando — o titulo "nao bateu com o banco" fazia parecer o
+  // contrario. Mesmo espirito da linha de situacao da fatura do cartao.
+  const saldoFecha = !FAT && !isNaN(dif) && Math.abs(dif) < 0.005;
+  const linhaSaldo = saldoFecha
+    ? '<div id="saldoFecha" style="color:var(--green);font-weight:600;margin-bottom:10px;line-height:1.5">✓ O saldo fecha com o extrato.' +
+      ((SB_.length || SA.length) ? ' O que está abaixo é pareamento pendente, não dinheiro faltando.' : '') + '</div>'
+    : '';
+
+  // Extrato de conta: lancamento sem par que ja tem a marca de conciliado vai
+  // para um bloco proprio, recolhido. A conciliacao guarda a marca, nao contra
+  // qual linha do extrato casou, entao ele e reoferecido a cada leitura. Na
+  // fatura do cartao nao separo: la a marca vem da tela de Faturas e um
+  // lancamento sem par pode ser compra que o banco nao mandou.
+  // O indice passado ao render e o de RES.soApp, que abrirCasar(i) usa.
+  const comIdx = SA.map((x, i) => ({ x, i }));
+  const separa = !FAT;
+  const SAconf = separa ? comIdx.filter(o => o.x.conciliado) : [];
+  const SAres  = separa ? comIdx.filter(o => !o.x.conciliado) : comIdx;
+  const somaRes = SAres.reduce((s,o)=>s+o.x.valor,0), somaConf = SAconf.reduce((s,o)=>s+o.x.valor,0);
+  document.getElementById('listas').innerHTML = legenda + linhaSaldo +
     bloco('casados', 'Casaram', P.length + (impr.length?' · '+impr.length+' com ressalva':''), 'b-ok', P, linP,
           '<div class="nota" style="padding-top:8px">Os com ressalva casaram por tolerância de centavos, por data próxima ou somando linhas. Vale conferir.</div>') +
     bloco('sobanco', 'Só no extrato — falta lançar', SB_.length + ' · R$ ' + fmt(somaB), SB_.length?'b-bad':'b-ok', SB_, linB) +
-    bloco('soapp', 'Só no app — não bateu com o banco', SA.length + ' · R$ ' + fmt(somaA), SA.length?'b-warn':'b-ok', SA, linA);
+    bloco('soapp', 'Só no app — não bateu com o banco', SAres.length + ' · R$ ' + fmt(somaRes), SAres.length?'b-warn':'b-ok', SAres, o => linA(o.x, o.i)) +
+    (SAconf.length
+      ? bloco('conferidos', 'Já conferidos antes, sem par nesta leitura', SAconf.length + ' · R$ ' + fmt(somaConf), 'b-info', SAconf, o => linA(o.x, o.i, true), '',
+          '<div class="nota" style="padding:8px 0 4px">Normal: a conciliação guarda que eles bateram, mas não contra qual linha do extrato, ' +
+          'então eles voltam a ser oferecidos a cada leitura. Se o saldo fecha, não há dinheiro faltando.</div>')
+      : '');
 
   document.getElementById('btnConciliar').textContent =
     'Marcar ' + nLanc + ' lançamentos (' + P.length + ' casamentos) como conciliados';
